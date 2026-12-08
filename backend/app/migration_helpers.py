@@ -18,6 +18,13 @@ POLICIES: dict[str, str] = {
     "distributions": f"{_BYPASS} OR company_id = {_TENANT}",
 }
 
+# Ab Migration 0002 (Legende). Getrennt gehalten, damit 0001 auf leerer DB unverändert läuft.
+POLICIES_0002: dict[str, str] = {
+    "rails": f"{_BYPASS} OR company_id = {_TENANT}",
+    "circuits": f"{_BYPASS} OR company_id = {_TENANT}",
+    "change_log": f"{_BYPASS} OR company_id = {_TENANT}",
+}
+
 
 def ensure_role(op) -> None:
     op.execute(

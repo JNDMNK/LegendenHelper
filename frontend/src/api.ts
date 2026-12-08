@@ -2,9 +2,11 @@
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  data: unknown;
+  constructor(status: number, message: string, data: unknown = null) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -26,6 +28,7 @@ function messageFrom(body: unknown, status: number): string {
   if (body && typeof body === "object" && "detail" in body) {
     const d = (body as { detail: unknown }).detail;
     if (typeof d === "string") return d;
+    if (d && typeof d === "object" && "message" in d) return String((d as { message: unknown }).message);
     if (Array.isArray(d) && d.length) {
       return d
         .map((e: { msg?: string; loc?: string[] }) => {
@@ -66,7 +69,7 @@ export async function api<T = unknown>(path: string, options: { method?: string;
       await fetch("/api/auth/csrf", { credentials: "same-origin" });
       if (!(options as { _retry?: boolean })._retry) return api<T>(path, { ...options, _retry: true } as typeof options);
     }
-    throw new ApiError(res.status, messageFrom(data, res.status));
+    throw new ApiError(res.status, messageFrom(data, res.status), data);
   }
   return data as T;
 }

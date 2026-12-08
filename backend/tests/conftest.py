@@ -27,7 +27,7 @@ from app.api.auth import login_limiter, reset_limiter  # noqa: E402
 from app.main import app  # noqa: E402
 
 TABLES = [
-    "audit_log", "auth_sessions", "password_reset_tokens", "distributions", "project_members",
+    "change_log", "circuits", "rails", "audit_log", "auth_sessions", "password_reset_tokens", "distributions", "project_members",
     "projects", "users", "companies",
 ]
 
@@ -103,7 +103,7 @@ def demo():
     from app.models import Company, CompanyRole, Distribution, Project, User
     from app.services.bootstrap import DEMO_PASSWORD, seed_demo
 
-    seed_demo()
+    seed_demo(legend=False)
     with system_session() as db:
         other = Company(name="Fremdfirma GmbH", settings={})
         db.add(other)
@@ -113,8 +113,12 @@ def demo():
         p = Project(company_id=other.id, name="Geheimes Projekt")
         db.add(p)
         db.flush()
-        db.add(Distribution(company_id=other.id, project_id=p.id, name="UV-FREMD"))
+        od = Distribution(company_id=other.id, project_id=p.id, name="UV-FREMD")
+        db.add(od)
+        db.flush()
+        other_distribution_id = str(od.id)
         db.add(User(email="super@instanz.local", name="Super", is_superadmin=True, role=CompanyRole.admin,
                     password_hash=hash_password(DEMO_PASSWORD)))
         other_project_id = str(p.id)
-    return {"password": DEMO_PASSWORD, "other_project_id": other_project_id}
+    return {"password": DEMO_PASSWORD, "other_project_id": other_project_id,
+            "other_distribution_id": other_distribution_id}

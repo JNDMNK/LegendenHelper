@@ -61,10 +61,10 @@ export default function DistributionPage() {
         </dl>
       </section>
       <div className="tile-grid">
-        <div className="tile tile-disabled">
+        <Link className="tile tile-link" to={`/verteilungen/${d.id}/legende`}>
           <h3>Legende</h3>
-          <p className="muted">Bearbeitung der Legende folgt in Meilenstein 3.</p>
-        </div>
+          <p className="muted">Schutzorgane und Stromkreise je Reihe bearbeiten, sortieren und nachverfolgen.</p>
+        </Link>
         <div className="tile tile-disabled">
           <h3>Verteilerplan importieren</h3>
           <p className="muted">StriePlan-, PDF- und Foto-Import folgen in Meilenstein 4/5.</p>

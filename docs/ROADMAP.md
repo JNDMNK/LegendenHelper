@@ -6,7 +6,7 @@
 |---|---|---|
 | 1 | Grundgerüst: Docker/Compose, DB/Migrationen, Login (argon2), Passwort-Reset, TOTP, CSRF, Rate-Limit, Proxy-Header, Mandanten + Rollen (inkl. RLS), Audit-Log, Seed, Berechtigungstests | ✅ |
 | 2 | Stammdaten-UI: Firmen, Nutzer, Projekte, UVs, Projektrechte, Firmendaten + Logo, Audit-Log; responsives Layout | ✅ |
-| 3 | Legenden-Editor: Reihen/Hutschienen, Drag & Drop, Duplizieren, Autosave, Änderungsverlauf | offen |
+| 3 | Legenden-Editor: Reihen/Hutschienen, Drag & Drop, Duplizieren, Autosave, Änderungsverlauf | ✅ |
 | 4 | StriePlan-Import (`.e-design`): Auswahl mehrerer Verteiler, Prüfansicht, Diff beim Re-Import (Messwerte bleiben erhalten), Versionierung der Originale | offen |
 | 5 | Fallback-Import: PDF-Textebene (StriePlan-Layout), Tesseract-OCR, optional KI; Prüfansicht neben dem Plan | offen |
 | 6 | Messprotokoll: Kopfdaten, Messwerte, Grenzwertprüfung (einstellbar), Besichtigen/Erproben, Unterschrift, Schnelleingabe | offen |
@@ -23,6 +23,14 @@
 - **Spalte FI** = Nummer bzw. Beschriftung des vorgeschalteten FI (RCD), so wie im Plan (z. B. „FI1“, „FI/8.1“).
 - In die Legende kommen nur Schutzorgane und Schalter mit BMK (Q, F, FI, K, S, t). Klemmen, Überspannungsableiter,
   Meldeleuchten und Taster werden beim Import ausgeblendet, lassen sich aber zuschalten.
+
+- Editor: Zeilen werden je Reihe (Hutschiene) geführt und per Drag & Drop (Maus, Touch, Tastatur) zwischen Reihen
+  verschoben. Autosave nach 0,6 s pro Zeile mit optimistischer Sperre (`version`); bei gleichzeitiger Änderung
+  durch eine andere Person wird der Serverstand übernommen und ein Hinweis angezeigt.
+- Änderungsverlauf: jede Änderung mit Nutzer, Zeit und Feldern alt → neu. Autosave-Schritte desselben Nutzers an
+  derselben Zeile werden innerhalb von 5 Minuten zu einem Eintrag zusammengefasst.
+- Zeilen-IDs dürfen vom Client vergeben werden (idempotentes Anlegen) – Vorbereitung für die Offline-Erfassung.
+- Neue Zeilen übernehmen BMK (+1), FI und Absicherung der vorherigen Zeile als Vorschlag.
 
 ### Messprotokoll
 - Layout nach Firmenvorlage „Prüfung elektrischer Anlagen – Prüfprotokoll“. Blatt 1 hat 10 Messzeilen, jedes

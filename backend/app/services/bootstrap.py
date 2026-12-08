@@ -41,7 +41,7 @@ def ensure_initial_admin() -> None:
         log.info("Superadmin %s angelegt.", s.initial_admin_email)
 
 
-def seed_demo() -> bool:
+def seed_demo(legend: bool = True) -> bool:
     """Legt die Demo-Firma an, falls sie noch nicht existiert. Gibt True zurück, wenn angelegt."""
     with system_session() as db:
         if db.scalar(select(User).where(User.email == DEMO_USERS[0][0])):
@@ -88,12 +88,49 @@ def seed_demo() -> bool:
             ProjectMember(company_id=company.id, project_id=project.id,
                           user_id=users[CompanyRole.leser].id, role=ProjectRole.leser),
         ])
-        db.add(Distribution(
+        dist = Distribution(
             company_id=company.id, project_id=project.id, name="UV-EG-01", location="Erdgeschoss",
             room="Technikraum 0.12", feed="NYY-J 5x16 aus HV", net_form=NetForm.TN_S,
-        ))
+        )
+        db.add(dist)
+        db.flush()
+        if legend:
+            _seed_legend(db, dist)
         log.info("Demo-Daten angelegt (Passwort aller Demo-Nutzer: %s).", DEMO_PASSWORD)
         return True
+
+
+# (Reihe, BMK, FI, Bezeichnung, Typ, Char., In, Pole, IΔn, RCD-Typ, Querschnitt)
+_DEMO_LEGEND = [
+    (0, "-Q1", "", "Hauptschalter UV", "Hauptschalter", "", "63", "3", "", "", ""),
+    (0, "-F1", "", "Überspannungsschutz", "Überspannungsschutz", "", "", "3+N", "", "", ""),
+    (1, "-FI1", "", "FI Büro Nord", "RCD", "", "40", "3+N", "30", "A", ""),
+    (1, "-F2", "FI1", "Beleuchtung Büro 0.01–0.03", "LS", "B", "10", "1", "", "", "3x1,5"),
+    (1, "-F3", "FI1", "Steckdosen Büro 0.01", "LS", "B", "16", "1", "", "", "3x2,5"),
+    (1, "-F4", "FI1", "Steckdosen Büro 0.02", "LS", "B", "16", "1", "", "", "3x2,5"),
+    (1, "-F5", "FI1", "Steckdosen Büro 0.03", "LS", "B", "16", "1", "", "", "3x2,5"),
+    (2, "-F6", "", "Teeküche Geschirrspüler", "RCBO", "B", "16", "1+N", "30", "A", "3x2,5"),
+    (2, "-F7", "", "Durchlauferhitzer Teeküche", "LS", "B", "32", "3", "", "", "5x6"),
+    (2, "-F8", "", "Lüftungsgerät", "LS", "C", "16", "3", "", "", "5x2,5"),
+]
+
+
+def _seed_legend(db, dist: Distribution) -> None:
+    from ..models import Circuit, Rail
+
+    rails = []
+    for i, name in enumerate(["Reihe 1 – Einspeisung", "Reihe 2 – Büros", "Reihe 3 – Küche/Technik"]):
+        r = Rail(company_id=dist.company_id, distribution_id=dist.id, name=name, position=i)
+        db.add(r)
+        rails.append(r)
+    db.flush()
+    for pos, (ri, bmk, fi, desc, typ, ch, rated, poles, idn, rt, qs) in enumerate(_DEMO_LEGEND):
+        db.add(Circuit(
+            company_id=dist.company_id, distribution_id=dist.id, rail_id=rails[ri].id, position=pos,
+            bmk=bmk, rcd_ref=fi, description=desc, device_type=typ, characteristic=ch, rated_current=rated,
+            poles=poles, rcd_residual_ma=idn, rcd_type=rt, cable_type="NYM-J" if qs else "",
+            cable_cross_section=qs, cable_suggested=bool(qs), hidden=typ == "Überspannungsschutz",
+        ))
 
 
 def bootstrap() -> None:

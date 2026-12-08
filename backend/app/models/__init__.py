@@ -196,8 +196,83 @@ class Distribution(TimestampMixin, Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     # Herkunft beim Strieplan-Import (für erneuten Import / Diff)
     source_key: Mapped[str | None] = mapped_column(String(200))
+    # Kopfdaten der Legende
+    legend_installer: Mapped[str] = mapped_column(String(200), default="", server_default="")  # Monteur
+    legend_date: Mapped[str] = mapped_column(String(20), default="", server_default="")  # ISO-Datum
 
     project: Mapped[Project] = relationship(back_populates="distributions")
+    rails: Mapped[list[Rail]] = relationship(
+        back_populates="distribution", cascade="all, delete-orphan", order_by="Rail.position"
+    )
+    circuits: Mapped[list[Circuit]] = relationship(
+        back_populates="distribution", cascade="all, delete-orphan", order_by="Circuit.position"
+    )
+
+
+class Rail(TimestampMixin, Base):
+    """Reihe / Hutschiene innerhalb einer Verteilung."""
+
+    __tablename__ = "rails"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    distribution_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("distributions.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100), default="")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    distribution: Mapped[Distribution] = relationship(back_populates="rails")
+
+
+class Circuit(TimestampMixin, Base):
+    """Eine Zeile der Legende: Schutzorgan / Stromkreis."""
+
+    __tablename__ = "circuits"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    distribution_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("distributions.id", ondelete="CASCADE"), index=True)
+    rail_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("rails.id", ondelete="SET NULL"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    bmk: Mapped[str] = mapped_column(String(50), default="")  # Spalte F, z. B. -F1 / 1F3
+    rcd_ref: Mapped[str] = mapped_column(String(50), default="")  # Spalte FI: vorgeschalteter FI
+    description: Mapped[str] = mapped_column(String(300), default="")  # Bezeichnung / Verbraucher
+    room: Mapped[str] = mapped_column(String(200), default="")
+    device_type: Mapped[str] = mapped_column(String(30), default="LS")  # LS, RCD, RCBO, NH, …
+    characteristic: Mapped[str] = mapped_column(String(20), default="")  # B, C, D, gG …
+    rated_current: Mapped[str] = mapped_column(String(20), default="")  # In in A
+    poles: Mapped[str] = mapped_column(String(10), default="")  # 1, 1+N, 2, 3, 3+N, 4
+    rcd_residual_ma: Mapped[str] = mapped_column(String(20), default="")  # IΔn in mA
+    rcd_type: Mapped[str] = mapped_column(String(10), default="")  # A, F, B, AC
+    cable_type: Mapped[str] = mapped_column(String(50), default="")  # z. B. NYM-J
+    cable_cross_section: Mapped[str] = mapped_column(String(30), default="")  # z. B. 3x1,5
+    cable_suggested: Mapped[bool] = mapped_column(Boolean, default=False)  # Leitung nur vorgeschlagen
+    notes: Mapped[str] = mapped_column(Text, default="")
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # nicht in der Legende ausgeben
+    # Import-Zuordnung (stabiler Schlüssel für Re-Import/Diff) und Rohdaten
+    source_key: Mapped[str | None] = mapped_column(String(200), index=True)
+    source_data: Mapped[dict] = mapped_column(JsonType, default=dict)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+
+    distribution: Mapped[Distribution] = relationship(back_populates="circuits")
+
+
+class ChangeLog(Base):
+    """Änderungsverlauf der Legende (und später des Messprotokolls): wer, wann, was."""
+
+    __tablename__ = "change_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    distribution_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("distributions.id", ondelete="CASCADE"), index=True)
+    entity_type: Mapped[str] = mapped_column(String(30))  # circuit | rail | legend_header
+    entity_id: Mapped[str] = mapped_column(String(64), default="")
+    entity_label: Mapped[str] = mapped_column(String(200), default="")  # z. B. BMK zum Zeitpunkt der Änderung
+    action: Mapped[str] = mapped_column(String(20))  # create | update | delete | move | duplicate
+    changes: Mapped[dict] = mapped_column(JsonType, default=dict)  # {feld: [alt, neu]}
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    user_email: Mapped[str] = mapped_column(String(254), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
 
 class AuditLog(Base):
@@ -216,4 +291,4 @@ class AuditLog(Base):
 
 
 # Tabellen mit company_id, die per RLS geschützt werden
-TENANT_TABLES = ["projects", "project_members", "distributions"]
+TENANT_TABLES = ["projects", "project_members", "distributions", "rails", "circuits", "change_log"]
