@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
+import { ImportArchiveButton } from "../../components/Backup";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Company, errorMessage } from "../../api";
 import CopyLink from "../../components/CopyLink";
@@ -69,9 +70,13 @@ export default function CompaniesPage() {
     <div>
       <div className="page-head">
         <h1>Firmen</h1>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}>
-          + Firma anlegen
-        </button>
+        <div className="btn-row">
+          <ImportArchiveButton url="/api/companies/import" label="Firma importieren" kind="company"
+            onDone={() => void qc.invalidateQueries({ queryKey: ["companies"] })} />
+          <button className="btn btn-primary" onClick={() => setCreating(true)}>
+            + Firma anlegen
+          </button>
+        </div>
       </div>
       <ErrorBox error={error} />
       <div className="table-wrap">

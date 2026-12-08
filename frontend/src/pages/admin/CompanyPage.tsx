@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { ExportCompanySection } from "../../components/Backup";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Company, errorMessage } from "../../api";
 import { useAuth } from "../../auth";
@@ -143,6 +144,7 @@ export default function CompanyPage() {
       <LogoSection company={c} />
       <ImportSettingsSection companyId={c.id} />
       <ProtocolLimitsSection companyId={c.id} />
+      <ExportCompanySection companyId={c.id} />
     </div>
   );
 }

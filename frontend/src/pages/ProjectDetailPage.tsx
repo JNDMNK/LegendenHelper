@@ -182,6 +182,12 @@ export default function ProjectDetailPage() {
         </div>
         <div className="btn-row">
           {can("project.edit") && (
+            <a className="btn" href={`/api/projects/${p.id}/export`} download
+              title="Projekt mit allen Verteilungen, Legenden, Protokollen und Plandateien als ZIP sichern">
+              Exportieren
+            </a>
+          )}
+          {can("project.edit") && (
             <button className="btn" onClick={() => setEditing(true)}>
               Bearbeiten
             </button>

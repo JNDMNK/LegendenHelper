@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { UpdateBanner } from "./UpdateBanner";
+import { OfflineSync } from "../offline/OfflineSync";
 import { useAuth } from "../auth";
 import { ROLE_LABELS } from "../api";
 
@@ -43,14 +44,14 @@ export default function Layout() {
           <button
             className="link-btn"
             onClick={async () => {
-              await logout();
-              navigate("/login");
+              if (await logout()) navigate("/login");
             }}
           >
             Abmelden
           </button>
         </nav>
         <main className="content">
+          <OfflineSync />
           <Outlet />
         </main>
         <UpdateBanner />

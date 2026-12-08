@@ -527,3 +527,13 @@ body.modal-open { overflow: hidden; }
 .update-banner { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 1000; display: flex;
   gap: 0.75rem; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); padding: 0.6rem 0.75rem 0.6rem 1rem; white-space: nowrap; }
+
+/* M8: Offline */
+.offline-state { color: #9a5b00; background: #fff4e0; border: 1px solid #f0c27a; border-radius: 999px; padding: 0.15rem 0.6rem;
+  font-size: 0.85rem; white-space: nowrap; }
+.offline-bar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center;
+  background: #fff4e0; border-bottom: 1px solid #f0c27a; color: #6b3f00; padding: 0.45rem 1rem; font-size: 0.9rem; }
+.offline-bar.problems { background: #fdecec; border-color: #f2b8b8; color: #8a1c1c; }
+.offline-bar ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }
+.report-list { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }

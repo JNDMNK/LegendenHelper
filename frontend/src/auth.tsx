@@ -1,12 +1,15 @@
-import { createContext, ReactNode, useContext } from "react";
+import { createContext, ReactNode, useContext, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, Me } from "./api";
+import { getOutbox, setOutboxUser } from "./offline/outbox";
+
+const CACHE_OWNER = "lh-cache-owner";
 
 interface AuthState {
   user: Me | null;
   loading: boolean;
   refresh: () => Promise<void>;
-  logout: () => Promise<void>;
+  logout: () => Promise<boolean>;
   can: (perm: string) => boolean;
 }
 
@@ -27,6 +30,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     staleTime: 60_000,
   });
 
+  // Offline-Cache gehört genau einer Person: bei Nutzerwechsel oder abgelaufener Anmeldung verwerfen
+  useEffect(() => {
+    if (data === undefined) return; // noch unbekannt (z. B. offline beim Start)
+    const owner = localStorage.getItem(CACHE_OWNER);
+    const id = data?.id ?? "";
+    if (owner !== id) {
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      if (id) localStorage.setItem(CACHE_OWNER, id);
+      else localStorage.removeItem(CACHE_OWNER);
+    }
+    setOutboxUser(id || null);
+  }, [data, qc]);
+
   const value: AuthState = {
     user: data ?? null,
     loading: isLoading,
@@ -34,9 +50,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await qc.invalidateQueries({ queryKey: ["me"] });
     },
     logout: async () => {
+      const waiting = getOutbox().entries.length;
+      if (waiting && !window.confirm(`${waiting} offline erfasste Änderung(en) wurden noch nicht übertragen und gehen beim `
+        + "Abmelden auf diesem Gerät nicht verloren, werden aber erst nach erneuter Anmeldung gesendet. Trotzdem abmelden?")) {
+        return false;
+      }
       await api("/api/auth/logout", { method: "POST" });
       qc.clear();
       qc.setQueryData(["me"], null);
+      return true;
     },
     can: (perm) => !!data?.permissions.includes(perm),
   };

@@ -11,7 +11,7 @@
 | 5 | Fallback-Import: PDF-Textebene (StriePlan-Layout), Tesseract-OCR, optional KI; Prüfansicht neben dem Plan | ✅ |
 | 6 | Messprotokoll: Kopfdaten, Messwerte, Grenzwertprüfung (einstellbar), Besichtigen/Erproben, Unterschrift, Schnelleingabe | ✅ |
 | 7 | PDF-Export im Layout der Firmenvorlagen (serverseitig mit ReportLab, eingebettete Schriften): Legende und Prüfprotokoll | ✅ |
-| 8 | Offline-Erfassung (Sync-Queue), Export/Import von Firma/Projekt, Abschluss der Doku | offen |
+| 8 | Offline-Erfassung (Lesecache + Sync-Queue für Messprotokolle), Export/Import von Firma/Projekt (ZIP), Abschluss der Doku | ✅ |
 
 ## Fachliche Entscheidungen (mit dem Auftraggeber abgestimmt)
 

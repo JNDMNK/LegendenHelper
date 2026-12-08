@@ -49,7 +49,11 @@ export default function InspectionPage() {
         </h1>
         <div className="btn-row">
           <span className="save-state" aria-live="polite">
-            {ctl.state === "saving" ? "Speichert …" : ctl.state === "saved" ? "Gespeichert ✓" : ctl.state === "error" ? "Nicht gespeichert" : ""}
+            {ctl.queuedCount > 0 ? (
+              <span className="offline-state" title="Wird automatisch nachgesendet, sobald wieder Verbindung besteht">
+                Offline · {ctl.queuedCount} {ctl.queuedCount === 1 ? "Änderung wartet" : "Änderungen warten"}
+              </span>
+            ) : ctl.state === "saving" ? "Speichert …" : ctl.state === "saved" ? "Gespeichert ✓" : ctl.state === "error" ? "Nicht gespeichert" : ""}
           </span>
           <PdfButton href={`/api/inspections/${insp.id}/protocol.pdf`} flush={ctl.flushAll}
             label={closed ? "Protokoll als PDF" : "PDF-Vorschau (Entwurf)"} />
@@ -275,6 +279,10 @@ function CloseTab({ ctl, insp, readOnly }: { ctl: InspectionCtl; insp: Inspectio
     setError(null);
     try {
       await ctl.flushAll();
+      if (ctl.pendingNow()) {
+        setError("Es warten noch offline erfasste Änderungen. Bitte warten, bis wieder eine Verbindung besteht.");
+        return;
+      }
       const res = await api<Inspection>(`/api/inspections/${insp.id}${path}`, { method });
       ctl.replace(res);
     } catch (e) {

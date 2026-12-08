@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { ImportArchiveButton } from "../components/Backup";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ProjectSummary, ROLE_LABELS, STATUS_LABELS } from "../api";
 import { useAuth } from "../auth";
@@ -34,9 +35,16 @@ export default function ProjectsPage() {
       <div className="page-head">
         <h1>Projekte</h1>
         {canCreate && (
-          <button className="btn btn-primary" onClick={() => setCreating(true)}>
-            + Neues Projekt
-          </button>
+          <div className="btn-row">
+            <ImportArchiveButton url="/api/projects/import" label="Projekt importieren" kind="project"
+              onDone={(r) => {
+                void qc.invalidateQueries({ queryKey: ["projects"] });
+                if (r.project_ids[0]) navigate(`/projekte/${r.project_ids[0]}`);
+              }} />
+            <button className="btn btn-primary" onClick={() => setCreating(true)}>
+              + Neues Projekt
+            </button>
+          </div>
         )}
       </div>
       <div className="toolbar">

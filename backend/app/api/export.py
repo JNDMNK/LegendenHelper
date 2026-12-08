@@ -38,16 +38,23 @@ def _addr(street: str, zip_code: str, city: str) -> list[str]:
     return [x for x in (street, " ".join(y for y in (zip_code, city) if y)) if x]
 
 
-def _filename(*parts: str) -> str:
+def _filename(*parts: str, ext: str = ".pdf") -> str:
     base = "_".join(re.sub(r"[^\w.\-]+", "-", p).strip("-") for p in parts if p) or "export"
-    return base[:120] + ".pdf"
+    return base[:120] + ext
+
+
+_TRANSLIT = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})
+
+
+def content_disposition(filename: str, download: bool) -> str:
+    ascii_name = filename.translate(_TRANSLIT).encode("ascii", "ignore").decode() or "export"
+    disp = "attachment" if download else "inline"
+    return f"{disp}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"
 
 
 def _pdf_response(data: bytes, filename: str, download: bool) -> Response:
-    ascii_name = filename.encode("ascii", "ignore").decode() or "export.pdf"
-    disp = "attachment" if download else "inline"
     return Response(data, media_type="application/pdf", headers={
-        "Content-Disposition": f"{disp}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}",
+        "Content-Disposition": content_disposition(filename, download),
         "Cache-Control": "no-store",
     })
 

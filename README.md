@@ -3,8 +3,9 @@
 Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Legenden und Messprotokolle**
 (angelehnt an DIN VDE 0100-600 / ZVEH). Mandantenfähig, responsiv (PC, Tablet, Handy) und als PWA installierbar.
 
-> **Stand:** Meilenstein 5 (Grundgerüst, Sicherheit, Mandanten und Rollen, Stammdaten-Oberfläche, Legenden-Editor,
-> StriePlan-Import, Import aus PDF/Scan/Foto mit Texterkennung und optionaler KI, Messprotokoll). Den Umfang der weiteren Meilensteine beschreibt [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Stand:** alle 8 Meilensteine umgesetzt: Grundgerüst, Sicherheit, Mandanten und Rollen, Stammdaten-Oberfläche,
+> Legenden-Editor, StriePlan-Import, Import aus PDF/Scan/Foto mit Texterkennung und optionaler KI, Messprotokoll,
+> PDF-Export, Offline-Erfassung, Export/Import von Firmen und Projekten. Details in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -19,6 +20,7 @@ Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Lege
 6a. [Legende und StriePlan-Import](#legende-und-strieplan-import)
 6b. [Messprotokoll](#messprotokoll)
 6c. [PDF-Export](#pdf-export)
+6d. [Offline-Erfassung](#offline-erfassung)
 7. [Rollen und Berechtigungen](#rollen-und-berechtigungen)
 8. [Sicherheit](#sicherheit)
 9. [Build-Pipeline (GitHub Actions)](#build-pipeline-github-actions)
@@ -246,7 +248,33 @@ docker compose exec -T db pg_restore -U legendenhelper -d legendenhelper < /mnt/
 docker compose start app
 ```
 
-Den Export und Import einzelner Firmen bzw. Projekte direkt in der App bringt Meilenstein 8.
+### Export und Import in der App (Firma oder Projekt)
+
+Ergänzend zum Datenbank-Backup lassen sich Firmen und einzelne Projekte als **ZIP-Datei** sichern, auf einen anderen
+Server umziehen oder als Kopie einspielen.
+
+| Was | Wo | Wer |
+| --- | --- | --- |
+| Projekt exportieren | Projekt → **„Exportieren“** | Projektleitung, Firmen-Admin |
+| Projekt importieren | Projekte → **„Projekt importieren“** | wer Projekte anlegen darf |
+| Firma exportieren | Verwaltung → Firma → **„Firma exportieren (ZIP)“** | Firmen-Admin, Superadmin |
+| Firma importieren | Verwaltung → Firmen → **„Firma importieren“** | nur Superadmin |
+
+- **Inhalt:** Projekte mit Verteilungen, Reihen, Stromkreisen, Prüfprotokollen (inkl. Unterschriften und
+  Abschluss-Stand), Messwerten, Änderungsverlauf und den Original-Plandateien der Importe. Der Firmenexport enthält
+  zusätzlich Firmendaten, Logo, Einstellungen (Grenzwerte, Leitungs-Vorbelegung) und die Nutzerliste.
+- **Nicht enthalten:** Passwörter, 2FA-Schlüssel, der KI-API-Schlüssel und das Audit-Log.
+- **Beim Import** bekommen alle Datensätze neue IDs. Ein Archiv kann also mehrfach eingespielt werden, ohne etwas zu
+  überschreiben. Gibt es in der Zielfirma schon ein Projekt mit gleichem Namen und gleicher Nummer, wird der Name
+  um „(Import TT.MM.JJJJ)“ ergänzt.
+- **Nutzer** werden über die E-Mail-Adresse zugeordnet. Beim Projektimport zählen nur Nutzer der Zielfirma;
+  Projektrechte anderer Personen entfallen. Beim Firmenimport werden Nutzer neu angelegt, sofern ihre E-Mail-Adresse
+  auf dem Server noch frei ist. Sie haben zunächst **kein bekanntes Passwort**: Der Admin erzeugt unter *Nutzer* einen
+  Link zum Passwort-Setzen. Eine 2FA richtet jede Person danach neu ein. Ist eine E-Mail-Adresse bereits vergeben,
+  wird die Person nicht angelegt; das Ergebnis des Imports listet sie auf.
+- **Größe:** Für den Import gilt `MAX_UPLOAD_MB` (Standard 50 MB). Bei vielen Plandateien den Wert in der `.env`
+  bzw. Unraid-Vorlage erhöhen.
+- Archive aus einer neueren Programmversion werden abgelehnt. Erst LegendenHelper aktualisieren, dann importieren.
 
 ---
 
@@ -347,6 +375,26 @@ DIN A4 hochformat mit Firmenname und Logo (*Firma → Logo*) und den Kopfdaten a
   bleiben in der App. Solange das Protokoll nicht abgeschlossen ist, trägt jedes Blatt den Hinweis „ENTWURF“.
 - Offene Änderungen werden vor dem Export gespeichert. Jeder Export steht im Audit-Log.
 - Exportieren dürfen alle Rollen mit Leserecht im Projekt (auch „Leser“).
+
+## Offline-Erfassung
+
+Für Keller, Technikräume und Baustellen ohne Netz:
+
+- **Vorher online öffnen:** Projekte, Verteilungen, Legenden und Protokolle, die man einmal geöffnet hat, speichert die
+  App auf dem Gerät (bis zu 14 Tage). Ohne Verbindung lassen sie sich weiter anzeigen, auch nach einem Neustart des
+  Browsers. Die App selbst funktioniert offline, wenn sie einmal geladen wurde (PWA: „Zum Home-Bildschirm“).
+- **Messwerte und Kopfdaten** eines Prüfprotokolls (inkl. Besichtigen/Erproben) lassen sich offline weiter eintragen.
+  Die Änderungen landen in einer Warteschlange auf dem Gerät. Oben erscheint **„Keine Verbindung … N Änderungen
+  warten“**. Sobald wieder Netz da ist, werden sie der Reihe nach automatisch übertragen („… übertragen ✓“).
+- **Gleichzeitige Änderungen:** Hat jemand anderes in der Zwischenzeit im selben Feld einen *anderen* Wert
+  eingetragen, bleibt der Wert auf dem Server erhalten. Die App meldet das als Hinweis. Felder, die nur auf dem
+  Gerät geändert wurden, werden immer übernommen.
+- Die Grenzwertprüfung (grün/rot) erscheint für offline erfasste Werte erst nach der Übertragung.
+- **Nur online:** Legende bearbeiten, Plan-Import, PDF-Export, Unterschreiben und Abschließen eines Protokolls.
+  Abschließen ist erst möglich, wenn die Warteschlange leer ist.
+- Die Warteschlange gehört der angemeldeten Person. Beim Abmelden mit wartenden Änderungen fragt die App nach.
+  Die Änderungen bleiben auf dem Gerät und werden nach der nächsten Anmeldung derselben Person gesendet.
+  Meldet sich eine andere Person an, verwirft die App die zwischengespeicherten Daten der vorherigen Person.
 
 ## Rollen und Berechtigungen
 
