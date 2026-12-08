@@ -169,9 +169,10 @@ textarea { min-height: 96px; resize: vertical; }
 .list-actions { display: flex; gap: 0.5rem; align-items: center; }
 .list-actions select { width: auto; }
 
-.tile-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-.tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
-.tile h3 { margin: 0 0 0.3rem; }
+.tile-grid { display: grid; gap: 1rem; margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); grid-auto-rows: 1fr; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; }
+.tile p { margin: 0; }
+.tile h3 { margin: 0 0 0.5rem; }
 .tile-disabled { opacity: 0.7; border-style: dashed; }
 
 /* Tabellen – auf dem Handy als Karten */
@@ -341,6 +342,8 @@ body.modal-open { overflow: hidden; }
 .plain-list > li { padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
 .plain-list > li:last-child { border-bottom: none; }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+/* Text-Aktionen in Listenzeilen ohne Innenabstand: bündig links (umgebrochen) bzw. rechts */
+.row-between > .btn-ghost { padding-left: 0; padding-right: 0; min-height: 36px; color: var(--primary); }
 .err-text { color: var(--danger); }
 .dropzone {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; text-align: center;
