@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { UpdateBanner } from "./UpdateBanner";
 import { useAuth } from "../auth";
 import { ROLE_LABELS } from "../api";
 
@@ -52,6 +53,7 @@ export default function Layout() {
         <main className="content">
           <Outlet />
         </main>
+        <UpdateBanner />
       </div>
     </div>
   );

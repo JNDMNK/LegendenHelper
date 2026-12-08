@@ -217,6 +217,8 @@ body.modal-open { overflow: hidden; }
 .empty-state { text-align: center; }
 .lg-head { align-items: flex-start; }
 .lg-head p { margin: 0; }
+/* Buttons bleiben rechts, auch wenn sie unter die Überschrift umbrechen */
+.page-head > .btn-row { margin-left: auto; justify-content: flex-end; }
 .save-state { font-size: 0.9rem; color: var(--muted); align-self: center; white-space: nowrap; }
 .save-state.ok { color: var(--ok); }
 .save-state.busy { color: var(--primary); }
@@ -522,3 +524,6 @@ body.modal-open { overflow: hidden; }
 .card-wrap > .card { height: 100%; }
 .card-corner { position: absolute; right: .75rem; bottom: .7rem; text-decoration: none; }
 .card-wrap .card-foot { padding-right: 3.5rem; }
+.update-banner { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 1000; display: flex;
+  gap: 0.75rem; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); padding: 0.6rem 0.75rem 0.6rem 1rem; white-space: nowrap; }
