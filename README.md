@@ -121,6 +121,23 @@ Die App ist danach im LAN unter `http://<unraid-ip>:8083` erreichbar.
 
 ---
 
+### Alternative: Unraid-Vorlagen (ohne Docker Compose)
+
+Für den Docker-Reiter von Unraid liegen zwei Vorlagen im Ordner `unraid/` (App und Datenbank). Im Unraid-Terminal:
+
+```bash
+cd /boot/config/plugins/dockerMan/templates-user
+wget -O my-LegendenHelper-DB.xml https://raw.githubusercontent.com/JNDMNK/LegendenHelper/claude/elektro-unterverteilungen-app-si4wdp/unraid/legendenhelper-db.xml
+wget -O my-LegendenHelper.xml https://raw.githubusercontent.com/JNDMNK/LegendenHelper/claude/elektro-unterverteilungen-app-si4wdp/unraid/legendenhelper.xml
+```
+
+Danach im Docker-Reiter **„Container hinzufügen“** → bei *Vorlage* zuerst **LegendenHelper-DB** wählen,
+`POSTGRES_PASSWORD` setzen, anwenden. Dann **LegendenHelper** wählen und ausfüllen:
+`DATABASE_URL` (Passwort und IP des Unraid-Servers einsetzen), `SECRET_KEY` (`openssl rand -hex 32`),
+`INITIAL_ADMIN_EMAIL`/`-PASSWORD`, `PUBLIC_BASE_URL`. RAM-Grenzen: App 768 MB + Datenbank 256 MB = 1 GB.
+
+---
+
 ## Nginx Proxy Manager einrichten
 
 Die App spricht selbst nur HTTP. SSL übernimmt der Nginx Proxy Manager (NPM).

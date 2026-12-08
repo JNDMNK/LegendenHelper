@@ -24,7 +24,7 @@ done
 
 exec uvicorn app.main:app \
   --host 0.0.0.0 \
-  --port "${APP_PORT:-8080}" \
+  --port "${APP_PORT:-8083}" \
   --proxy-headers \
   --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-*}" \
   --workers 1

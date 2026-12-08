@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>LegendenHelper</Name>
+  <Repository>ghcr.io/jndmnk/legendenhelper:latest</Repository>
+  <Registry>https://github.com/JNDMNK/LegendenHelper/pkgs/container/legendenhelper</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/JNDMNK/LegendenHelper</Support>
+  <Project>https://github.com/JNDMNK/LegendenHelper</Project>
+  <Overview>Dokumentation von Elektro-Unterverteilungen: Verteilerpläne, Legenden und Messprotokolle. Benötigt den Container LegendenHelper-DB. RAM-Grenze 768 MB (zusammen mit der Datenbank 1 GB).</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8083]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/JNDMNK/LegendenHelper/claude/elektro-unterverteilungen-app-si4wdp/frontend/public/icons/icon-192.png</Icon>
+  <ExtraParams>--memory=768m --memory-swap=768m --init</ExtraParams>
+  <Config Name="WebUI-Port" Target="8083" Default="8083" Mode="tcp" Description="HTTP-Port der App (für NPM: Forward Port)" Type="Port" Display="always" Required="true" Mask="false">8083</Config>
+  <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/legendenhelper/data" Mode="rw" Description="Hochgeladene Pläne, Logos, Vorlagen" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/legendenhelper/data</Config>
+  <Config Name="DATABASE_URL" Target="DATABASE_URL" Default="postgresql+psycopg://legendenhelper:PASSWORT@UNRAID-IP:5433/legendenhelper" Mode="" Description="PASSWORT = POSTGRES_PASSWORD der Datenbank, UNRAID-IP = IP-Adresse des Servers (z. B. 192.168.1.10)" Type="Variable" Display="always" Required="true" Mask="true">postgresql+psycopg://legendenhelper:PASSWORT@UNRAID-IP:5433/legendenhelper</Config>
+  <Config Name="SECRET_KEY" Target="SECRET_KEY" Default="" Mode="" Description="Langer Zufallswert (im Terminal: openssl rand -hex 32). Danach nicht mehr ändern." Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="PUBLIC_BASE_URL" Target="PUBLIC_BASE_URL" Default="https://legenden.example.de" Mode="" Description="Öffentliche Adresse (für Links in E-Mails)" Type="Variable" Display="always" Required="true" Mask="false">https://legenden.example.de</Config>
+  <Config Name="INITIAL_ADMIN_EMAIL" Target="INITIAL_ADMIN_EMAIL" Default="" Mode="" Description="E-Mail des ersten Superadmins (nur beim ersten Start)" Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="INITIAL_ADMIN_PASSWORD" Target="INITIAL_ADMIN_PASSWORD" Default="" Mode="" Description="Passwort des ersten Superadmins (nach dem ersten Login ändern)" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="COOKIE_SECURE" Target="COOKIE_SECURE" Default="true" Mode="" Description="true hinter HTTPS (NPM). Nur zum Testen im LAN über http:// auf false setzen." Type="Variable" Display="always" Required="true" Mask="false">true</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID für die Dateien (Unraid: 99)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID für die Dateien (Unraid: 100)" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="MAX_UPLOAD_MB" Target="MAX_UPLOAD_MB" Default="50" Mode="" Description="Maximale Upload-Größe in MB" Type="Variable" Display="advanced" Required="false" Mask="false">50</Config>
+  <Config Name="SMTP_HOST" Target="SMTP_HOST" Default="" Mode="" Description="Mailserver für Passwort-Reset (optional)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="SMTP_PORT" Target="SMTP_PORT" Default="587" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">587</Config>
+  <Config Name="SMTP_USER" Target="SMTP_USER" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="SMTP_PASSWORD" Target="SMTP_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="SMTP_FROM" Target="SMTP_FROM" Default="legendenhelper@example.de" Mode="" Description="Absenderadresse" Type="Variable" Display="advanced" Required="false" Mask="false">legendenhelper@example.de</Config>
+  <Config Name="SMTP_STARTTLS" Target="SMTP_STARTTLS" Default="true" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+</Container>

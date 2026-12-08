@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>LegendenHelper-DB</Name>
+  <Repository>postgres:16-alpine</Repository>
+  <Registry>https://hub.docker.com/_/postgres</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/JNDMNK/LegendenHelper</Support>
+  <Project>https://github.com/JNDMNK/LegendenHelper</Project>
+  <Overview>Datenbank (PostgreSQL 16) für LegendenHelper. Zuerst diesen Container anlegen, danach LegendenHelper. RAM-Grenze 256 MB (zusammen mit der App 1 GB).</Overview>
+  <Category>Productivity: Tools:</Category>
+  <Icon>https://raw.githubusercontent.com/JNDMNK/LegendenHelper/claude/elektro-unterverteilungen-app-si4wdp/frontend/public/icons/icon-192.png</Icon>
+  <ExtraParams>--memory=256m --memory-swap=256m</ExtraParams>
+  <PostArgs>postgres -c shared_buffers=64MB -c effective_cache_size=128MB -c work_mem=4MB -c maintenance_work_mem=32MB -c max_connections=30</PostArgs>
+  <Config Name="Datenbank-Port (Host)" Target="5432" Default="5433" Mode="tcp" Description="Port auf dem Unraid-Server, über den die App die Datenbank erreicht." Type="Port" Display="always" Required="true" Mask="false">5433</Config>
+  <Config Name="Datenbank-Ordner" Target="/var/lib/postgresql/data" Default="/mnt/user/appdata/legendenhelper/postgres" Mode="rw" Description="Hier liegen die Daten der Datenbank." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/legendenhelper/postgres</Config>
+  <Config Name="POSTGRES_USER" Target="POSTGRES_USER" Default="legendenhelper" Mode="" Description="Datenbank-Benutzer" Type="Variable" Display="always" Required="true" Mask="false">legendenhelper</Config>
+  <Config Name="POSTGRES_PASSWORD" Target="POSTGRES_PASSWORD" Default="" Mode="" Description="Datenbank-Passwort (frei wählen, dasselbe in DATABASE_URL der App eintragen; keine Sonderzeichen wie @ : / #)" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="POSTGRES_DB" Target="POSTGRES_DB" Default="legendenhelper" Mode="" Description="Name der Datenbank" Type="Variable" Display="always" Required="true" Mask="false">legendenhelper</Config>
+</Container>
