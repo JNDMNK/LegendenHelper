@@ -5,7 +5,7 @@
 | # | Inhalt | Status |
 |---|---|---|
 | 1 | Grundgerüst: Docker/Compose, DB/Migrationen, Login (argon2), Passwort-Reset, TOTP, CSRF, Rate-Limit, Proxy-Header, Mandanten + Rollen (inkl. RLS), Audit-Log, Seed, Berechtigungstests | ✅ |
-| 2 | Stammdaten-UI: Firmen, Nutzer, Projekte, UVs, Projektrechte; responsives Layout, PWA-Grundlage | offen |
+| 2 | Stammdaten-UI: Firmen, Nutzer, Projekte, UVs, Projektrechte, Firmendaten + Logo, Audit-Log; responsives Layout | ✅ |
 | 3 | Legenden-Editor: Reihen/Hutschienen, Drag & Drop, Duplizieren, Autosave, Änderungsverlauf | offen |
 | 4 | StriePlan-Import (`.e-design`): Auswahl mehrerer Verteiler, Prüfansicht, Diff beim Re-Import (Messwerte bleiben erhalten), Versionierung der Originale | offen |
 | 5 | Fallback-Import: PDF-Textebene (StriePlan-Layout), Tesseract-OCR, optional KI; Prüfansicht neben dem Plan | offen |

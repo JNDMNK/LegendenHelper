@@ -111,3 +111,102 @@ export const STATUS_LABELS: Record<string, string> = {
   abgeschlossen: "Abgeschlossen",
   archiviert: "Archiviert",
 };
+
+export interface Distribution {
+  id: string;
+  project_id: string;
+  name: string;
+  location: string;
+  room: string;
+  feed: string;
+  net_form: string;
+  meter_number: string;
+  meter_reading: string;
+  notes: string;
+  updated_at: string | null;
+  project_name?: string;
+  permissions?: string[];
+}
+
+export interface Project extends ProjectSummary {
+  company_id: string;
+  customer_street: string;
+  customer_zip: string;
+  customer_city: string;
+  street: string;
+  zip_code: string;
+  notes: string;
+  permissions: string[];
+  distributions: Distribution[];
+}
+
+export interface Member {
+  user_id: string;
+  email: string;
+  name: string;
+  role: string;
+  company_role: string;
+}
+
+export interface UserAdmin {
+  id: string;
+  email: string;
+  name: string;
+  role: CompanyRole;
+  active?: boolean;
+  totp_enabled?: boolean;
+  last_login_at?: string | null;
+  setup_link?: string | null;
+}
+
+export interface Company {
+  id: string;
+  name: string;
+  street: string;
+  zip_code: string;
+  city: string;
+  phone: string;
+  fax: string;
+  email: string;
+  website: string;
+  active: boolean;
+  has_logo: boolean;
+  user_count?: number;
+  project_count?: number;
+  admin_setup_link?: string | null;
+}
+
+export interface AuditEntry {
+  id: number;
+  created_at: string;
+  user_email: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  details: Record<string, unknown>;
+  ip: string;
+}
+
+export const NET_FORMS = ["TN-C", "TN-S", "TN-C-S", "TT", "IT"];
+
+export const PROJECT_ROLE_OPTIONS = [
+  { value: "leser", label: "Leser" },
+  { value: "monteur", label: "Monteur/Prüfer" },
+  { value: "projektleiter", label: "Projektleiter" },
+];
+
+export const COMPANY_ROLE_OPTIONS = [
+  { value: "leser", label: "Leser" },
+  { value: "monteur", label: "Monteur/Prüfer" },
+  { value: "projektleiter", label: "Projektleiter" },
+  { value: "admin", label: "Firmen-Admin" },
+];
+
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+}
+
+export function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : "Unbekannter Fehler";
+}

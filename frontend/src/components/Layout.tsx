@@ -4,7 +4,7 @@ import { useAuth } from "../auth";
 import { ROLE_LABELS } from "../api";
 
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const roleLabel = user?.is_superadmin ? "Superadmin" : ROLE_LABELS[user?.role ?? ""];
@@ -32,6 +32,12 @@ export default function Layout() {
           <NavLink to="/" end>
             Projekte
           </NavLink>
+          {(can("company.users") || can("instance.admin")) && <div className="nav-section">Verwaltung</div>}
+          {can("instance.admin") && <NavLink to="/verwaltung/firmen">Firmen</NavLink>}
+          {can("company.users") && !user?.is_superadmin && <NavLink to="/verwaltung/nutzer">Nutzer</NavLink>}
+          {can("company.settings") && !user?.is_superadmin && <NavLink to="/verwaltung/firma">Firmendaten</NavLink>}
+          {can("company.audit") && <NavLink to="/verwaltung/audit">Audit-Log</NavLink>}
+          <div className="nav-section">Persönlich</div>
           <NavLink to="/konto">Mein Konto</NavLink>
           <button
             className="link-btn"

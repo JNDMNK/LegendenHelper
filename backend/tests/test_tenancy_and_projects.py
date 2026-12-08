@@ -153,3 +153,19 @@ def test_user_admin_roles(client, demo):
     assert client.post("/api/users", json={"email": "admin@fremd.local", "role": "leser"}).status_code == 409
     me = client.get("/api/auth/me").json()
     assert client.patch(f"/api/users/{me['id']}", json={"role": "leser"}).status_code == 400
+
+
+def test_assignable_users_via_project_role(client, demo):
+    """Ein Monteur mit Projektrolle Projektleiter darf Mitglieder verwalten."""
+    client.login("admin@demo.local", demo["password"])
+    pid = _project_id(client)
+    users = {u["email"]: u for u in client.get("/api/users").json()}
+    client.put(f"/api/projects/{pid}/members", json={"user_id": users["monteur@demo.local"]["id"], "role": "projektleiter"})
+    m = type(client)()
+    m.login("monteur@demo.local", demo["password"])
+    r = m.get(f"/api/projects/{pid}/assignable-users")
+    assert r.status_code == 200
+    assert {u["email"] for u in r.json()} >= {"leser@demo.local", "admin@demo.local"}
+    lea = type(client)()
+    lea.login("leser@demo.local", demo["password"])
+    assert lea.get(f"/api/projects/{pid}/assignable-users").status_code == 403

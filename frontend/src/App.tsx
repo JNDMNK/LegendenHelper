@@ -6,6 +6,12 @@ import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import ProjectsPage from "./pages/ProjectsPage";
 import AccountPage from "./pages/AccountPage";
+import ProjectDetailPage from "./pages/ProjectDetailPage";
+import DistributionPage from "./pages/DistributionPage";
+import UsersPage from "./pages/admin/UsersPage";
+import CompanyPage from "./pages/admin/CompanyPage";
+import CompaniesPage from "./pages/admin/CompaniesPage";
+import AuditPage from "./pages/admin/AuditPage";
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
@@ -13,6 +19,11 @@ function RequireAuth({ children }: { children: JSX.Element }) {
   if (loading) return <div className="center-screen">Lade …</div>;
   if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   return children;
+}
+
+function RequirePerm({ perm, children }: { perm: string; children: JSX.Element }) {
+  const { can } = useAuth();
+  return can(perm) ? children : <div className="alert alert-error">Keine Berechtigung für diese Seite.</div>;
 }
 
 export default function App() {
@@ -30,6 +41,12 @@ export default function App() {
       >
         <Route index element={<ProjectsPage />} />
         <Route path="/konto" element={<AccountPage />} />
+        <Route path="/projekte/:id" element={<ProjectDetailPage />} />
+        <Route path="/verteilungen/:id" element={<DistributionPage />} />
+        <Route path="/verwaltung/nutzer" element={<RequirePerm perm="company.users"><UsersPage /></RequirePerm>} />
+        <Route path="/verwaltung/firma" element={<RequirePerm perm="company.settings"><CompanyPage /></RequirePerm>} />
+        <Route path="/verwaltung/audit" element={<RequirePerm perm="company.audit"><AuditPage /></RequirePerm>} />
+        <Route path="/verwaltung/firmen" element={<RequirePerm perm="instance.admin"><CompaniesPage /></RequirePerm>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

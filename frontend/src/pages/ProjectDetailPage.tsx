@@ -1,0 +1,300 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  api,
+  Distribution,
+  errorMessage,
+  Member,
+  Project,
+  PROJECT_ROLE_OPTIONS,
+  ROLE_LABELS,
+  STATUS_LABELS,
+  UserAdmin,
+} from "../api";
+import DistributionFormModal, { EMPTY_DISTRIBUTION } from "../components/DistributionForm";
+import { ErrorBox, SelectField } from "../components/Form";
+import Modal, { ConfirmModal } from "../components/Modal";
+import ProjectFormModal from "../components/ProjectForm";
+
+function MembersSection({ project }: { project: Project }) {
+  const qc = useQueryClient();
+  const canManage = project.permissions.includes("project.members");
+  const members = useQuery({
+    queryKey: ["members", project.id],
+    queryFn: () => api<Member[]>(`/api/projects/${project.id}/members`),
+  });
+  const users = useQuery({
+    queryKey: ["assignable", project.id],
+    queryFn: () => api<UserAdmin[]>(`/api/projects/${project.id}/assignable-users`),
+    enabled: canManage,
+  });
+  const [adding, setAdding] = useState(false);
+  const [userId, setUserId] = useState("");
+  const [role, setRole] = useState("monteur");
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = () => qc.invalidateQueries({ queryKey: ["members", project.id] });
+  const memberIds = new Set(members.data?.map((m) => m.user_id));
+  const candidates = (users.data ?? []).filter((u) => !memberIds.has(u.id) && u.active !== false);
+
+  async function setMemberRole(uid: string, r: string) {
+    setError(null);
+    try {
+      await api(`/api/projects/${project.id}/members`, { method: "PUT", body: { user_id: uid, role: r } });
+      await reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Projektmitglieder</h2>
+        {canManage && candidates.length > 0 && (
+          <button
+            className="btn"
+            onClick={() => {
+              setUserId(candidates[0]?.id ?? "");
+              setAdding(true);
+            }}
+          >
+            + Mitglied
+          </button>
+        )}
+      </div>
+      <p className="muted small">
+        Firmen-Admins und Projektleiter sehen alle Projekte der Firma. Monteure und Leser nur Projekte, denen sie hier
+        zugewiesen sind.
+      </p>
+      <ErrorBox error={error} />
+      {members.data?.length === 0 && <p className="muted">Keine Mitglieder zugewiesen.</p>}
+      <ul className="list">
+        {members.data?.map((m) => (
+          <li key={m.user_id} className="list-row">
+            <div className="list-main">
+              <strong>{m.name || m.email}</strong>
+              <span className="muted small">
+                {m.email} · Firmenrolle: {ROLE_LABELS[m.company_role]}
+              </span>
+            </div>
+            {canManage ? (
+              <div className="list-actions">
+                <select value={m.role} onChange={(e) => setMemberRole(m.user_id, e.target.value)} aria-label="Projektrolle">
+                  {PROJECT_ROLE_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="btn btn-ghost"
+                  aria-label="Entfernen"
+                  onClick={async () => {
+                    try {
+                      await api(`/api/projects/${project.id}/members/${m.user_id}`, { method: "DELETE" });
+                      await reload();
+                    } catch (e) {
+                      setError(errorMessage(e));
+                    }
+                  }}
+                >
+                  Entfernen
+                </button>
+              </div>
+            ) : (
+              <span className="tag">{ROLE_LABELS[m.role]}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {adding && (
+        <Modal
+          title="Mitglied hinzufügen"
+          onClose={() => setAdding(false)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setAdding(false)}>
+                Abbrechen
+              </button>
+              <button
+                className="btn btn-primary"
+                disabled={!userId}
+                onClick={async () => {
+                  await setMemberRole(userId, role);
+                  setAdding(false);
+                }}
+              >
+                Hinzufügen
+              </button>
+            </>
+          }
+        >
+          <SelectField
+            label="Nutzer"
+            value={userId}
+            onChange={(e) => setUserId(e.target.value)}
+            options={candidates.map((u) => ({ value: u.id, label: `${u.name || u.email} (${ROLE_LABELS[u.role]})` }))}
+          />
+          <SelectField label="Rolle im Projekt" value={role} onChange={(e) => setRole(e.target.value)} options={PROJECT_ROLE_OPTIONS} />
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+export default function ProjectDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const [creatingUv, setCreatingUv] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { data: p, isLoading, error } = useQuery({
+    queryKey: ["project", id],
+    queryFn: () => api<Project>(`/api/projects/${id}`),
+  });
+
+  if (isLoading) return <p>Lade …</p>;
+  if (error || !p) return <div className="alert alert-error">{(error as Error)?.message ?? "Nicht gefunden"}</div>;
+
+  const can = (perm: string) => p.permissions.includes(perm);
+  const reload = async () => {
+    await qc.invalidateQueries({ queryKey: ["project", id] });
+    await qc.invalidateQueries({ queryKey: ["projects"] });
+  };
+  const addr = (s: string, z: string, c: string) => [s, [z, c].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+
+  return (
+    <div>
+      <nav className="breadcrumb">
+        <Link to="/">Projekte</Link> <span>›</span> <span>{p.name}</span>
+      </nav>
+      <div className="page-head">
+        <div>
+          <h1>
+            {p.number && <span className="tag tag-lg">{p.number}</span>} {p.name}
+          </h1>
+          <span className={`status status-${p.status}`}>{STATUS_LABELS[p.status]}</span>{" "}
+          <span className="muted small">Deine Rolle: {ROLE_LABELS[p.my_role]}</span>
+        </div>
+        <div className="btn-row">
+          {can("project.edit") && (
+            <button className="btn" onClick={() => setEditing(true)}>
+              Bearbeiten
+            </button>
+          )}
+          {can("project.delete") && (
+            <button className="btn btn-danger-outline" onClick={() => setDeleting(true)}>
+              Löschen
+            </button>
+          )}
+        </div>
+      </div>
+
+      <section className="panel">
+        <dl className="kv">
+          <dt>Kunde</dt>
+          <dd>
+            {p.customer || "—"}
+            {addr(p.customer_street, p.customer_zip, p.customer_city) && (
+              <div className="muted small">{addr(p.customer_street, p.customer_zip, p.customer_city)}</div>
+            )}
+          </dd>
+          <dt>Objekt</dt>
+          <dd>{addr(p.street, p.zip_code, p.city) || "—"}</dd>
+          {p.notes && (
+            <>
+              <dt>Notizen</dt>
+              <dd className="pre">{p.notes}</dd>
+            </>
+          )}
+        </dl>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Verteilungen</h2>
+          {can("distribution.edit") && (
+            <button className="btn btn-primary" onClick={() => setCreatingUv(true)}>
+              + Neue Verteilung
+            </button>
+          )}
+        </div>
+        {p.distributions.length === 0 && (
+          <div className="empty">Noch keine Verteilung angelegt. Später auch per StriePlan-Import möglich.</div>
+        )}
+        <div className="card-list">
+          {p.distributions.map((d) => (
+            <Link key={d.id} to={`/verteilungen/${d.id}`} className="card card-link">
+              <div className="card-title">{d.name}</div>
+              <div className="card-meta">{[d.location, d.room].filter(Boolean).join(" · ") || "—"}</div>
+              <div className="card-foot">
+                <span className="tag">{d.net_form}</span>
+                {d.feed && <span className="muted">Einspeisung: {d.feed}</span>}
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <MembersSection project={p} />
+
+      {editing && (
+        <ProjectFormModal
+          title="Projekt bearbeiten"
+          initial={{
+            name: p.name,
+            number: p.number,
+            customer: p.customer,
+            customer_street: p.customer_street,
+            customer_zip: p.customer_zip,
+            customer_city: p.customer_city,
+            street: p.street,
+            zip_code: p.zip_code,
+            city: p.city,
+            status: p.status,
+            notes: p.notes,
+          }}
+          onClose={() => setEditing(false)}
+          onSubmit={async (v) => {
+            await api(`/api/projects/${p.id}`, { method: "PATCH", body: v });
+            await reload();
+            setEditing(false);
+          }}
+        />
+      )}
+      {creatingUv && (
+        <DistributionFormModal
+          title="Neue Verteilung"
+          initial={EMPTY_DISTRIBUTION}
+          onClose={() => setCreatingUv(false)}
+          onSubmit={async (v) => {
+            const d = await api<Distribution>(`/api/projects/${p.id}/distributions`, { method: "POST", body: v });
+            await reload();
+            navigate(`/verteilungen/${d.id}`);
+          }}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal
+          title="Projekt löschen?"
+          text={`„${p.name}“ mit allen Verteilungen, Legenden und Messprotokollen wird endgültig gelöscht.`}
+          error={deleteError}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            try {
+              await api(`/api/projects/${p.id}`, { method: "DELETE" });
+              await qc.invalidateQueries({ queryKey: ["projects"] });
+              navigate("/");
+            } catch (e) {
+              setDeleteError(errorMessage(e));
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}

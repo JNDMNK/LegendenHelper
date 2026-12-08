@@ -203,6 +203,14 @@ def list_members(acc: ProjectAccess = Depends(project_access), db: Session = Dep
     ]
 
 
+@router.get("/projects/{project_id}/assignable-users")
+def assignable_users(acc: ProjectAccess = Depends(project_access), db: Session = Depends(get_db)) -> list[dict]:
+    """Aktive Nutzer der Firma, die dem Projekt zugewiesen werden können."""
+    acc.require(Perm.PROJECT_MEMBERS)
+    q = select(User).where(User.company_id == acc.project.company_id, User.active.is_(True)).order_by(User.name)
+    return [{"id": str(u.id), "email": u.email, "name": u.name, "role": u.role.value} for u in db.scalars(q)]
+
+
 @router.put("/projects/{project_id}/members")
 def set_member(
     data: MemberIn, request: Request, acc: ProjectAccess = Depends(project_access), db: Session = Depends(get_db)

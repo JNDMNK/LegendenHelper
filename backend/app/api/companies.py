@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ..core.types import Email
@@ -15,6 +16,7 @@ from ..core.security import hash_password, new_token, validate_password_strength
 from ..db import elevated, get_db
 from ..models import AuditLog, AuthSession, Company, CompanyRole, User
 from ..services.audit import audit
+from ..services.files import company_template_dir, normalize_logo, read_checked
 from ..services.mail import send_mail
 from .auth import create_reset_link
 from .deps import client_ip, current_user, require_company_perm, require_superadmin
@@ -111,7 +113,15 @@ def _resolve_company_id(user: User, company_id: uuid.UUID | None) -> uuid.UUID:
 @router.get("/companies")
 def list_companies(user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[dict]:
     # RLS liefert für normale Nutzer nur die eigene Firma
-    return [company_out(c) for c in db.scalars(select(Company).order_by(Company.name))]
+    companies = list(db.scalars(select(Company).order_by(Company.name)))
+    if not user.is_superadmin:
+        return [company_out(c) for c in companies]
+    from ..models import Project
+
+    users = dict(db.execute(select(User.company_id, func.count()).group_by(User.company_id)).all())
+    projects = dict(db.execute(select(Project.company_id, func.count()).group_by(Project.company_id)).all())
+    return [{**company_out(c), "user_count": users.get(c.id, 0), "project_count": projects.get(c.id, 0)}
+            for c in companies]
 
 
 @router.post("/companies", status_code=201)
@@ -170,6 +180,57 @@ def update_company(
           details=changes, ip=client_ip(request))
     db.commit()
     return company_out(c)
+
+
+@router.post("/companies/{company_id}/logo")
+async def upload_logo(
+    company_id: uuid.UUID,
+    request: Request,
+    file: UploadFile = File(...),
+    user: User = Depends(require_company_perm(Perm.COMPANY_SETTINGS)),
+    db: Session = Depends(get_db),
+) -> dict:
+    c = db.get(Company, _resolve_company_id(user, company_id))
+    if not c:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Firma nicht gefunden.")
+    up = await read_checked(file, {"png", "jpeg", "webp"}, max_mb=5)
+    png = normalize_logo(up.data)
+    path = company_template_dir(c.id) / "logo.png"
+    path.write_bytes(png)
+    c.logo_path = f"{c.id}/logo.png"
+    audit(db, "company.logo_uploaded", user=user, company_id=c.id, entity_type="company", entity_id=c.id,
+          details={"filename": up.filename, "bytes": len(png)}, ip=client_ip(request))
+    db.commit()
+    return company_out(c)
+
+
+@router.delete("/companies/{company_id}/logo", status_code=204, response_class=Response, response_model=None)
+def delete_logo(
+    company_id: uuid.UUID,
+    request: Request,
+    user: User = Depends(require_company_perm(Perm.COMPANY_SETTINGS)),
+    db: Session = Depends(get_db),
+):
+    c = db.get(Company, _resolve_company_id(user, company_id))
+    if not c:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Firma nicht gefunden.")
+    (company_template_dir(c.id) / "logo.png").unlink(missing_ok=True)
+    c.logo_path = None
+    audit(db, "company.logo_deleted", user=user, company_id=c.id, entity_type="company", entity_id=c.id,
+          ip=client_ip(request))
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/companies/{company_id}/logo")
+def get_logo(company_id: uuid.UUID, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = db.get(Company, company_id)  # RLS: nur eigene Firma (Superadmin: alle)
+    if not c or not c.logo_path:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Kein Logo vorhanden.")
+    path = company_template_dir(c.id) / "logo.png"
+    if not path.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Kein Logo vorhanden.")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, no-cache"})
 
 
 # ---------------------------------------------------------------- Nutzer

@@ -3,7 +3,7 @@
 Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Legenden und Messprotokolle**
 (angelehnt an DIN VDE 0100-600 / ZVEH). Mandantenfähig, responsiv (PC, Tablet, Handy) und als PWA installierbar.
 
-> **Stand:** Meilenstein 1 (Grundgerüst, Sicherheit, Mandanten und Rollen). Den Umfang der weiteren Meilensteine
+> **Stand:** Meilenstein 2 (Grundgerüst, Sicherheit, Mandanten und Rollen, Stammdaten-Oberfläche). Den Umfang der weiteren Meilensteine
 > beschreibt [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
@@ -152,9 +152,10 @@ NPM-Containers eintragen.
 1. `https://legenden.meinefirma.de` öffnen.
 2. Mit `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` anmelden. Das ist der **Superadmin** für die gesamte Instanz.
 3. Unter **Mein Konto** sofort das Passwort ändern und am besten **2FA** aktivieren.
-4. Eine Firma anlegen. Dabei wird gleich ihr Firmen-Admin angelegt; die Oberfläche dafür kommt mit Meilenstein 2.
-   Bis dahin geht es über die API (`POST /api/companies`). Ist kein SMTP eingerichtet, gibt die App einen Link aus,
-   über den der Firmen-Admin sein Passwort setzt.
+4. Unter **Verwaltung → Firmen** eine Firma anlegen. Dabei wird gleich ihr Firmen-Admin angelegt. Die App zeigt einen
+   Einladungslink an, über den er sein Passwort setzt. Ist SMTP eingerichtet, kommt der Link zusätzlich per E-Mail.
+5. Der Firmen-Admin pflegt unter **Firmendaten** Adresse und Logo und legt unter **Nutzer** sein Team an.
+   Projektleiter legen danach Projekte und Verteilungen an und weisen Monteure und Leser zu.
 
 **Demo-Daten:** Mit `SEED_DEMO=true` wird beim Start die Firma „Demo Elektro GmbH“ mit einem Projekt und einer UV angelegt.
 Das Passwort aller Demo-Nutzer ist `Demo-Passwort1`:
@@ -252,7 +253,7 @@ Es gilt immer die höhere der beiden Rollen.
 - **Rate-Limiting:** bei Login, 2FA und Passwort-Reset, getrennt nach IP und E-Mail.
 - **Passwort-Reset:** Einmal-Link, 2 Stunden gültig. Danach werden alle Sitzungen beendet. Die Antwort verrät nicht, ob ein Konto existiert.
 - **Mandantentrennung doppelt:** Berechtigungsprüfung in der App plus PostgreSQL Row-Level-Security (`FORCE`).
-- **Uploads:** Begrenzung der Request-Größe (`MAX_UPLOAD_MB`); die Prüfung des Dateityps kommt mit dem Import-Modul.
+- **Uploads:** Begrenzung der Request-Größe (`MAX_UPLOAD_MB`). Der Dateityp wird am Inhalt erkannt, nicht an der Endung. Logos werden geprüft und als PNG neu kodiert, damit keine eingebetteten Inhalte durchrutschen.
 - **Header:** strenge Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff` und weitere.
 - **Audit-Log:** Logins, Fehlversuche, Rechteänderungen, Änderungen an Projekten und UVs.
 
