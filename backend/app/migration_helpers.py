@@ -25,6 +25,11 @@ POLICIES_0002: dict[str, str] = {
     "change_log": f"{_BYPASS} OR company_id = {_TENANT}",
 }
 
+POLICIES_0003: dict[str, str] = {
+    "import_files": f"{_BYPASS} OR company_id = {_TENANT}",
+    "import_applications": f"{_BYPASS} OR company_id = {_TENANT}",
+}
+
 
 def ensure_role(op) -> None:
     op.execute(

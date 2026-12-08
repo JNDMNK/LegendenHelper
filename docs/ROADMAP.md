@@ -7,7 +7,7 @@
 | 1 | Grundgerüst: Docker/Compose, DB/Migrationen, Login (argon2), Passwort-Reset, TOTP, CSRF, Rate-Limit, Proxy-Header, Mandanten + Rollen (inkl. RLS), Audit-Log, Seed, Berechtigungstests | ✅ |
 | 2 | Stammdaten-UI: Firmen, Nutzer, Projekte, UVs, Projektrechte, Firmendaten + Logo, Audit-Log; responsives Layout | ✅ |
 | 3 | Legenden-Editor: Reihen/Hutschienen, Drag & Drop, Duplizieren, Autosave, Änderungsverlauf | ✅ |
-| 4 | StriePlan-Import (`.e-design`): Auswahl mehrerer Verteiler, Prüfansicht, Diff beim Re-Import (Messwerte bleiben erhalten), Versionierung der Originale | offen |
+| 4 | StriePlan-Import (`.e-design`): Auswahl mehrerer Verteiler, Prüfansicht, Diff beim Re-Import (Messwerte bleiben erhalten), Versionierung der Originale | ✅ |
 | 5 | Fallback-Import: PDF-Textebene (StriePlan-Layout), Tesseract-OCR, optional KI; Prüfansicht neben dem Plan | offen |
 | 6 | Messprotokoll: Kopfdaten, Messwerte, Grenzwertprüfung (einstellbar), Besichtigen/Erproben, Unterschrift, Schnelleingabe | offen |
 | 7 | PDF-Export im Layout der Firmenvorlagen (serverseitig mit Chromium) | offen |
@@ -87,6 +87,21 @@ Wichtige Symbolkennungen:
 | `F1USPA` | Überspannungsableiter |
 | `X…` | Klemmen |
 | `ZIELPOS` | Zielbeschriftung |
+
+### Umsetzung des Imports (Meilenstein 4)
+
+- Adapter-Modul `backend/app/importers/`: jeder Adapter erkennt seine Datei und liefert Verteiler mit Zeilen.
+  Vorschau, Diff und Übernahme sind adapterunabhängig (`services/importing.py`).
+- Symbolsätze werden über die Norm-Kennung `DIN` gefunden (Beschreibung und Kennung rückwärts, Rest vorwärts).
+  Seiten werden am Rücksprung der x-Koordinate erkannt. Ein Zielfeld (`ZIELPOS`) gehört zu den Geräten, die horizontal
+  darüber liegen; seine Texte sind Querschnitt, Str.-Nr. und Zielbezeichnung.
+- Vorgeschalteter FI: FI auf derselben Seite oberhalb, sonst der eingehende Anschlusspunkt der Seite (z. B. „FI1“ →
+  BMK „FI/1“ des FI). Folgeseiten ohne Anschlusspunkt setzen den Abschnitt fort.
+- Re-Import als Drei-Wege-Abgleich: letzter Importwert (in `source_data.imported`), aktueller Wert, neuer Importwert.
+- Die `.cad` enthält Artikelliste und Modulbelegung, aber keine leicht lesbaren Reihenkoordinaten. Die Reihen werden
+  daher aus den Abschnitten des Stromlaufplans gebildet. Eine Auswertung der Modulbelegung ist als Ausbaustufe möglich,
+  sobald ein passender Aufbauplan zum Abgleich vorliegt.
+- Synthetische Testdateien erzeugt `backend/tests/strieplan_factory.py` (gleiche Binärstruktur, erfundene Inhalte).
 
 ## PDF-Exporte aus StriePlan (Fallback-Import)
 

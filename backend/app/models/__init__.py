@@ -292,3 +292,41 @@ class AuditLog(Base):
 
 # Tabellen mit company_id, die per RLS geschützt werden
 TENANT_TABLES = ["projects", "project_members", "distributions", "rails", "circuits", "change_log"]
+
+
+class ImportFile(Base):
+    """Hochgeladene Originaldatei eines Imports (versioniert, wird nie überschrieben)."""
+
+    __tablename__ = "import_files"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))  # strieplan | pdf | ocr | ki
+    filename: Mapped[str] = mapped_column(String(255))
+    stored_name: Mapped[str] = mapped_column(String(100))  # Dateiname im Upload-Verzeichnis
+    size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    meta: Mapped[dict] = mapped_column(JsonType, default=dict)  # Verteiler, Projektdaten aus der Quelle
+    uploaded_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    uploaded_by_email: Mapped[str] = mapped_column(String(254), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ImportApplication(Base):
+    """Übernahme eines Verteilers aus einer Importdatei in eine UV (= Version der Legende aus dem Import)."""
+
+    __tablename__ = "import_applications"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    import_file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("import_files.id", ondelete="CASCADE"), index=True)
+    distribution_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("distributions.id", ondelete="CASCADE"), index=True)
+    board_key: Mapped[str] = mapped_column(String(200))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    summary: Mapped[dict] = mapped_column(JsonType, default=dict)
+    applied_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    applied_by_email: Mapped[str] = mapped_column(String(254), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    import_file: Mapped[ImportFile] = relationship()

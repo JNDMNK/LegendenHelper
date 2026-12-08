@@ -217,14 +217,21 @@ export default function ProjectDetailPage() {
       <section className="panel">
         <div className="panel-head">
           <h2>Verteilungen</h2>
-          {can("distribution.edit") && (
-            <button className="btn btn-primary" onClick={() => setCreatingUv(true)}>
-              + Neue Verteilung
-            </button>
-          )}
+          <div className="btn-row">
+            {can("import.run") && (
+              <Link className="btn" to={`/projekte/${p.id}/import`}>
+                Verteilerplan importieren
+              </Link>
+            )}
+            {can("distribution.edit") && (
+              <button className="btn btn-primary" onClick={() => setCreatingUv(true)}>
+                + Neue Verteilung
+              </button>
+            )}
+          </div>
         </div>
         {p.distributions.length === 0 && (
-          <div className="empty">Noch keine Verteilung angelegt. Später auch per StriePlan-Import möglich.</div>
+          <div className="empty">Noch keine Verteilung angelegt – manuell oder per StriePlan-Import.</div>
         )}
         <div className="card-list">
           {p.distributions.map((d) => (

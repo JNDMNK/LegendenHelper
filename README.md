@@ -3,8 +3,8 @@
 Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Legenden und Messprotokolle**
 (angelehnt an DIN VDE 0100-600 / ZVEH). Mandantenfähig, responsiv (PC, Tablet, Handy) und als PWA installierbar.
 
-> **Stand:** Meilenstein 2 (Grundgerüst, Sicherheit, Mandanten und Rollen, Stammdaten-Oberfläche). Den Umfang der weiteren Meilensteine
-> beschreibt [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Stand:** Meilenstein 4 (Grundgerüst, Sicherheit, Mandanten und Rollen, Stammdaten-Oberfläche, Legenden-Editor,
+> StriePlan-Import). Den Umfang der weiteren Meilensteine beschreibt [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -16,6 +16,7 @@ Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Lege
 4. [Erster Login](#erster-login)
 5. [Update](#update)
 6. [Backup und Wiederherstellung](#backup-und-wiederherstellung)
+6a. [Legende und StriePlan-Import](#legende-und-strieplan-import)
 7. [Rollen und Berechtigungen](#rollen-und-berechtigungen)
 8. [Sicherheit](#sicherheit)
 9. [Build-Pipeline (GitHub Actions)](#build-pipeline-github-actions)
@@ -226,6 +227,36 @@ docker compose start app
 ```
 
 Den Export und Import einzelner Firmen bzw. Projekte direkt in der App bringt Meilenstein 8.
+
+---
+
+## Legende und StriePlan-Import
+
+**Legenden-Editor** (UV → „Legende“): Zeilen je Reihe/Hutschiene anlegen, duplizieren, löschen und per Drag & Drop
+sortieren (Maus, Touch über den Griff ⠿, Tastatur: Leertaste aufnehmen, Pfeile, Leertaste ablegen). Änderungen werden
+automatisch gespeichert. Der Verlauf zeigt, wer wann was geändert hat. „Enter“ springt in dasselbe Feld der
+nächsten Zeile.
+
+**StriePlan-Import** (Projekt → „Verteilerplan importieren“ oder UV → Kachel „Verteilerplan importieren“):
+
+1. `.e-design`-Datei hochladen. Alle Verteiler der Datei werden angezeigt; jeder wird einer neuen oder bestehenden UV
+   zugeordnet (Zuordnung wird beim nächsten Import wiedererkannt).
+2. In der **Prüfansicht** stehen alle erkannten Geräte mit Status *neu / geändert / Konflikt / entfällt*. Unter
+   „Optionen“ lässt sich festlegen, welche Gerätearten übernommen und welche in der Legende sichtbar sind
+   (Standard: Schutzorgane und Schalter sichtbar; Überspannungsableiter, Meldeleuchten und Taster ausgeblendet;
+   Klemmen nicht übernommen).
+3. „Import übernehmen“. Die Originaldatei hängt als Version an der UV und bleibt herunterladbar.
+
+Beim **erneuten Import** werden Zeilen über ihr BMK zugeordnet und *aktualisiert statt ersetzt* – erfasste
+Messwerte bleiben dadurch erhalten. Von Hand angelegte Zeilen werden nie angefasst. Hat jemand ein Feld in der App
+geändert und der neue Plan ändert dasselbe Feld, ist das ein **Konflikt**: Standardmäßig bleibt der App-Wert, pro
+Zeile kann der Planwert gewählt werden.
+
+Hinweise:
+- Der Leitungstyp steht nicht im StriePlan-Projekt. Er wird mit `NYM-J` vorbelegt und als „vorgeschlagen“ markiert.
+- Die Reihen ergeben sich aus den Abschnitten des Stromlaufplans (Einspeisung, FI1, FI2 …). Die tatsächliche
+  Belegung der Hutschienen lässt sich im Editor per Drag & Drop nachziehen.
+- Fehlersuche: `docker compose exec app python -m scripts.strieplan_dump /pfad/datei.e-design` zeigt, was erkannt wird.
 
 ---
 

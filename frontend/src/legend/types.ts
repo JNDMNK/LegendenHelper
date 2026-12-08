@@ -83,6 +83,13 @@ export const FIELD_LABELS: Record<string, string> = {
   legend_date: "Datum",
   meter_number: "Zähler-Nr.",
   meter_reading: "Zählerstand",
+  added: "neu",
+  updated: "geändert",
+  removed: "entfernt",
+  unchanged: "unverändert",
+  conflicts_kept: "Konflikte (App-Wert behalten)",
+  conflicts_taken: "Konflikte (Planwert übernommen)",
+  kept_removed: "nicht mehr im Plan, behalten",
 };
 
 export const ACTION_LABELS: Record<string, string> = {
@@ -91,12 +98,14 @@ export const ACTION_LABELS: Record<string, string> = {
   delete: "gelöscht",
   move: "verschoben",
   duplicate: "dupliziert",
+  import: "importiert",
 };
 
 export const ENTITY_LABELS: Record<string, string> = {
   circuit: "Zeile",
   rail: "Reihe",
   legend_header: "Legendenkopf",
+  import: "Import",
 };
 
 export const CHARACTERISTICS = ["B", "C", "D", "K", "Z", "gG", "gL", "aM"];

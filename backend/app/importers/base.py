@@ -1,0 +1,113 @@
+"""Gemeinsame Datenstrukturen aller Import-Adapter (StriePlan, PDF, OCR, KI, …).
+
+Ein Adapter liefert ein ``ImportResult`` mit einem oder mehreren Verteilern (``ImportedBoard``) und deren
+Legendenzeilen (``ImportedRow``). Alles Weitere – Vorschau, Diff, Übernahme – ist adapterunabhängig.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import asdict, dataclass, field
+
+# Kategorien steuern, was standardmäßig in der Legende landet
+CATEGORY_LABELS = {
+    "schutz": "Schutzorgane",
+    "schalter": "Schalter",
+    "ueberspannung": "Überspannungsableiter",
+    "melde": "Meldeleuchten",
+    "taster": "Taster / Bediengeräte",
+    "klemme": "Klemmen",
+    "sonstiges": "Sonstiges",
+}
+# Standard: nur Schutzorgane und Schalter sichtbar; Klemmen werden gar nicht übernommen
+DEFAULT_VISIBLE = {"schutz", "schalter"}
+DEFAULT_IMPORTED = {"schutz", "schalter", "ueberspannung", "melde", "taster", "sonstiges"}
+
+# Felder, die ein Import setzt (und beim erneuten Import abgleicht)
+IMPORT_FIELDS = [
+    "bmk", "rcd_ref", "description", "device_type", "characteristic", "rated_current", "poles",
+    "rcd_residual_ma", "rcd_type", "cable_cross_section",
+]
+
+
+@dataclass
+class ImportedRow:
+    source_key: str
+    rail: str
+    category: str
+    bmk: str = ""
+    rcd_ref: str = ""
+    description: str = ""
+    device_type: str = "Sonstiges"
+    characteristic: str = ""
+    rated_current: str = ""
+    poles: str = ""
+    rcd_residual_ma: str = ""
+    rcd_type: str = ""
+    cable_cross_section: str = ""
+    raw: dict = field(default_factory=dict)  # Rohdaten aus der Quelle (Kennung, Artikel, …)
+
+    def fields(self) -> dict:
+        return {k: getattr(self, k) for k in IMPORT_FIELDS}
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class ImportedBoard:
+    key: str  # stabiler Schlüssel innerhalb der Quelle (z. B. Verteilername)
+    name: str
+    rails: list[str] = field(default_factory=list)
+    rows: list[ImportedRow] = field(default_factory=list)
+    meta: dict = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ImportResult:
+    source: str  # z. B. "strieplan"
+    boards: list[ImportedBoard]
+    project: dict = field(default_factory=dict)  # Projektdaten aus der Quelle (nur Vorschlag)
+    warnings: list[str] = field(default_factory=list)
+
+
+class ImportError_(Exception):
+    """Fachlicher Importfehler mit deutscher Meldung."""
+
+
+# ---------------------------------------------------------------- Werte aufbereiten
+_CHAR_IN = re.compile(r"^\s*([A-Za-z]{1,2})\s*(\d+(?:[.,]\d+)?)\s*A?\s*$")
+_AMP = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*A\s*$", re.I)
+
+
+def parse_char_current(value: str) -> tuple[str, str]:
+    """„B16“ → („B“, „16“); „16A“ → („“, „16“)."""
+    m = _CHAR_IN.match(value or "")
+    if m:
+        return m.group(1).upper() if len(m.group(1)) == 1 else m.group(1), m.group(2).replace(".", ",")
+    m = _AMP.match(value or "")
+    if m:
+        return "", m.group(1).replace(".", ",")
+    return "", ""
+
+
+def residual_ma(value: str) -> str:
+    """„0,03“ (A) → „30“; „30mA“ → „30“; „300“ → „300“."""
+    v = (value or "").strip().lower().replace(" ", "")
+    if not v:
+        return ""
+    try:
+        if v.endswith("ma"):
+            return _fmt(float(v[:-2].replace(",", ".")))
+        n = float(v.rstrip("a").replace(",", "."))
+    except ValueError:
+        return ""
+    return _fmt(n * 1000 if n < 5 else n)
+
+
+def _fmt(n: float) -> str:
+    return str(int(n)) if abs(n - round(n)) < 1e-9 else str(n).replace(".", ",")
+
+
+def normalize_label(value: str) -> str:
+    return re.sub(r"[\s/\-_.]", "", value or "").upper()

@@ -9,6 +9,7 @@ import AccountPage from "./pages/AccountPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
 import DistributionPage from "./pages/DistributionPage";
 import LegendPage from "./pages/LegendPage";
+import ImportPage from "./pages/ImportPage";
 import UsersPage from "./pages/admin/UsersPage";
 import CompanyPage from "./pages/admin/CompanyPage";
 import CompaniesPage from "./pages/admin/CompaniesPage";
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/projekte/:id" element={<ProjectDetailPage />} />
         <Route path="/verteilungen/:id" element={<DistributionPage />} />
         <Route path="/verteilungen/:id/legende" element={<LegendPage />} />
+        <Route path="/projekte/:id/import" element={<ImportPage />} />
         <Route path="/verwaltung/nutzer" element={<RequirePerm perm="company.users"><UsersPage /></RequirePerm>} />
         <Route path="/verwaltung/firma" element={<RequirePerm perm="company.settings"><CompanyPage /></RequirePerm>} />
         <Route path="/verwaltung/audit" element={<RequirePerm perm="company.audit"><AuditPage /></RequirePerm>} />

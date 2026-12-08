@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, Distribution, errorMessage } from "../api";
+import { api, Distribution, errorMessage, formatDateTime } from "../api";
 import DistributionFormModal from "../components/DistributionForm";
 import { ConfirmModal } from "../components/Modal";
 
@@ -65,15 +65,24 @@ export default function DistributionPage() {
           <h3>Legende</h3>
           <p className="muted">Schutzorgane und Stromkreise je Reihe bearbeiten, sortieren und nachverfolgen.</p>
         </Link>
-        <div className="tile tile-disabled">
-          <h3>Verteilerplan importieren</h3>
-          <p className="muted">StriePlan-, PDF- und Foto-Import folgen in Meilenstein 4/5.</p>
-        </div>
+        {d.permissions?.includes("import.run") ? (
+          <Link className="tile tile-link" to={`/projekte/${d.project_id}/import?uv=${d.id}`}>
+            <h3>Verteilerplan importieren</h3>
+            <p className="muted">StriePlan-Projekt (.e-design) einlesen oder erneut importieren – mit Prüfansicht und Diff.</p>
+          </Link>
+        ) : (
+          <div className="tile tile-disabled">
+            <h3>Verteilerplan importieren</h3>
+            <p className="muted">Keine Berechtigung zum Import.</p>
+          </div>
+        )}
         <div className="tile tile-disabled">
           <h3>Messprotokoll</h3>
           <p className="muted">Folgt in Meilenstein 6.</p>
         </div>
       </div>
+
+      <ImportVersions distributionId={d.id} />
 
       {editing && (
         <DistributionFormModal
@@ -115,5 +124,44 @@ export default function DistributionPage() {
         />
       )}
     </div>
+  );
+}
+
+interface ImportVersion {
+  id: string;
+  version: number;
+  filename: string;
+  applied_by: string;
+  created_at: string;
+  import_id: string;
+  summary: { added?: number; updated?: number; removed?: number };
+}
+
+function ImportVersions({ distributionId }: { distributionId: string }) {
+  const { data } = useQuery({
+    queryKey: ["distribution-imports", distributionId],
+    queryFn: () => api<ImportVersion[]>(`/api/distributions/${distributionId}/imports`),
+  });
+  if (!data?.length) return null;
+  return (
+    <section className="panel">
+      <h2>Importierte Pläne (Versionen)</h2>
+      <ul className="plain-list">
+        {data.map((v) => (
+          <li key={v.id} className="row-between">
+            <span>
+              <span className="tag">V{v.version}</span> <strong>{v.filename}</strong>{" "}
+              <span className="muted small">
+                {formatDateTime(v.created_at)} · {v.applied_by} · {v.summary.added ?? 0} neu, {v.summary.updated ?? 0} geändert,{" "}
+                {v.summary.removed ?? 0} entfernt
+              </span>
+            </span>
+            <a className="btn btn-ghost" href={`/api/imports/${v.import_id}/download`}>
+              Original
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
