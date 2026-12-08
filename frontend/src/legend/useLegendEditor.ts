@@ -367,6 +367,7 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
     clearNotice,
     updateField,
     flush,
+    flushAll,
     addCircuit,
     deleteCircuit,
     duplicateCircuit,

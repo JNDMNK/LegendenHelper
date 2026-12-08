@@ -73,7 +73,8 @@ export default function InspectionsPage() {
       ) : (
         <div className="card-list">
           {data.items.map((i) => (
-            <Link key={i.id} to={`/protokolle/${i.id}`} className="card card-link">
+            <div key={i.id} className="card-wrap">
+              <Link to={`/protokolle/${i.id}`} className="card card-link">
               <div className="card-title">
                 Nr. {i.number}
                 <span className={`status status-${i.status}`}>{i.status === "abgeschlossen" ? "abgeschlossen" : "Entwurf"}</span>
@@ -91,7 +92,12 @@ export default function InspectionsPage() {
                   {i.closed_at ? `abgeschlossen ${formatDateTime(i.closed_at)}` : `geändert ${formatDateTime(i.updated_at)}`}
                 </span>
               </div>
-            </Link>
+              </Link>
+              <a className="btn btn-sm card-corner" href={`/api/inspections/${i.id}/protocol.pdf`} target="_blank"
+                rel="noopener" title={`Protokoll ${i.number} als PDF`}>
+                PDF
+              </a>
+            </div>
           ))}
         </div>
       )}

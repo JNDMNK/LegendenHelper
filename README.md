@@ -18,6 +18,7 @@ Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Lege
 6. [Backup und Wiederherstellung](#backup-und-wiederherstellung)
 6a. [Legende und StriePlan-Import](#legende-und-strieplan-import)
 6b. [Messprotokoll](#messprotokoll)
+6c. [PDF-Export](#pdf-export)
 7. [Rollen und Berechtigungen](#rollen-und-berechtigungen)
 8. [Sicherheit](#sicherheit)
 9. [Build-Pipeline (GitHub Actions)](#build-pipeline-github-actions)
@@ -330,6 +331,22 @@ letzten Protokolls). Die Stromkreise kommen aus der Legende (ausgeblendete Zeile
   sperrt das Protokoll und friert den Stand der Stromkreise ein. Wieder öffnen kann nur die Projektleitung; die
   Unterschriften verfallen dann.
 - Zeilen mit Messwerten werden beim erneuten Plan-Import nie gelöscht. Alle Änderungen stehen im Verlauf der UV.
+
+## PDF-Export
+
+Die PDFs entstehen auf dem Server (ReportLab, Schriften eingebettet). Sie haben das Layout der Firmenvorlagen:
+DIN A4 hochformat mit Firmenname und Logo (*Firma → Logo*) und den Kopfdaten aus Projekt und UV.
+
+- **Legende:** Legenden-Editor → **„Legende als PDF“** (⤓ lädt die Datei herunter). Spalten FI, F, Bezeichnung,
+  pol., Typ, max. A. Blatt 1 hat 22 Zeilen, Folgeblätter 30, „Blatt x / Ges.“ wird automatisch gesetzt.
+  Ausgeblendete Zeilen fehlen. Typ ist bei LS die Charakteristik, bei RCDs z. B. „Typ A 30mA“.
+- **Prüfprotokoll:** im Protokoll **„PDF-Vorschau (Entwurf)“** bzw. **„Protokoll als PDF“**, in der Liste der Button
+  „PDF“. Seite 1 wie die Vorlage (Kopf, Prüfung nach, Besichtigen/Erproben, Potentialausgleich, Messgeräte, 10
+  Stromkreise, Ergebnis, Erklärungen und Unterschriften). Weitere Stromkreise stehen auf Folgeblättern mit je 32
+  Zeilen. Es werden genau die Spalten der Vorlage gedruckt (Ik L-PE/L-N, Riso, RCD). Die übrigen Messwerte (RPE, Zs …)
+  bleiben in der App. Solange das Protokoll nicht abgeschlossen ist, trägt jedes Blatt den Hinweis „ENTWURF“.
+- Offene Änderungen werden vor dem Export gespeichert. Jeder Export steht im Audit-Log.
+- Exportieren dürfen alle Rollen mit Leserecht im Projekt (auch „Leser“).
 
 ## Rollen und Berechtigungen
 

@@ -18,9 +18,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MALLOC_ARENA_MAX=2
 
 WORKDIR /app
-# Texterkennung (OCR) für gescannte Pläne und Fotos
+# Texterkennung (OCR) für gescannte Pläne und Fotos; Schriften für den PDF-Export
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu \
+    fonts-crosextra-carlito fonts-liberation fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt ./
 RUN pip install -r requirements.txt

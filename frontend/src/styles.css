@@ -512,3 +512,13 @@ body.modal-open { overflow: hidden; }
   .mt-help { display: none; }
   .ip .tabs .tab { padding: 0.6rem 0.7rem; }
 }
+
+/* M7: PDF-Export */
+.btn-group { display: inline-flex; }
+.btn-group > .btn { text-decoration: none; }
+.btn-group > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.btn-group > .btn + .btn { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding-left: .55rem; padding-right: .55rem; }
+.card-wrap { position: relative; }
+.card-wrap > .card { height: 100%; }
+.card-corner { position: absolute; right: .75rem; bottom: .7rem; text-decoration: none; }
+.card-wrap .card-foot { padding-right: 3.5rem; }

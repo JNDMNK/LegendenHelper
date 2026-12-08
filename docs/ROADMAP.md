@@ -10,7 +10,7 @@
 | 4 | StriePlan-Import (`.e-design`): Auswahl mehrerer Verteiler, Prüfansicht, Diff beim Re-Import (Messwerte bleiben erhalten), Versionierung der Originale | ✅ |
 | 5 | Fallback-Import: PDF-Textebene (StriePlan-Layout), Tesseract-OCR, optional KI; Prüfansicht neben dem Plan | ✅ |
 | 6 | Messprotokoll: Kopfdaten, Messwerte, Grenzwertprüfung (einstellbar), Besichtigen/Erproben, Unterschrift, Schnelleingabe | ✅ |
-| 7 | PDF-Export im Layout der Firmenvorlagen (serverseitig mit Chromium) | offen |
+| 7 | PDF-Export im Layout der Firmenvorlagen (serverseitig mit ReportLab, eingebettete Schriften): Legende und Prüfprotokoll | ✅ |
 | 8 | Offline-Erfassung (Sync-Queue), Export/Import von Firma/Projekt, Abschluss der Doku | offen |
 
 ## Fachliche Entscheidungen (mit dem Auftraggeber abgestimmt)

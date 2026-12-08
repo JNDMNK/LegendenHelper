@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { PdfButton } from "../components/PdfButton";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorMessage, formatDateTime } from "../api";
 import { ConfirmModal } from "../components/Modal";
@@ -46,9 +47,13 @@ export default function InspectionPage() {
           Prüfprotokoll {insp.number}{" "}
           <span className={`status status-${insp.status}`}>{closed ? "abgeschlossen" : "Entwurf"}</span>
         </h1>
-        <span className="save-state" aria-live="polite">
-          {ctl.state === "saving" ? "Speichert …" : ctl.state === "saved" ? "Gespeichert ✓" : ctl.state === "error" ? "Nicht gespeichert" : ""}
-        </span>
+        <div className="btn-row">
+          <span className="save-state" aria-live="polite">
+            {ctl.state === "saving" ? "Speichert …" : ctl.state === "saved" ? "Gespeichert ✓" : ctl.state === "error" ? "Nicht gespeichert" : ""}
+          </span>
+          <PdfButton href={`/api/inspections/${insp.id}/protocol.pdf`} flush={ctl.flushAll}
+            label={closed ? "Protokoll als PDF" : "PDF-Vorschau (Entwurf)"} />
+        </div>
       </div>
       <ErrorBox error={ctl.error} />
       {ctl.notice && (

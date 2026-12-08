@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { PdfButton } from "../components/PdfButton";
 import { useQuery } from "@tanstack/react-query";
 import {
   closestCorners,
@@ -160,6 +161,7 @@ function LegendEditor({ data }: { data: LegendData }) {
           <button className="btn" onClick={() => setHistory({})}>
             Verlauf
           </button>
+          <PdfButton href={`/api/distributions/${d.id}/legend.pdf`} flush={ed.flushAll} label="Legende als PDF" />
           {canEdit && (
             <button className="btn" onClick={() => void ed.addRail()}>
               + Reihe

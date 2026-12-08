@@ -17,3 +17,4 @@ Pillow==11.*
 pypdfium2==4.30.*
 pytesseract==0.3.*
 anthropic==2.*
+reportlab==4.*
