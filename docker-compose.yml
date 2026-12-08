@@ -17,9 +17,9 @@ services:
       DATA_DIR: /data
     ports:
       - "${APP_PORT:-8083}:${APP_PORT:-8083}"
-    # Arbeitsspeicher der App begrenzen (ohne zusätzlichen Swap)
-    mem_limit: ${APP_MEM_LIMIT:-1g}
-    memswap_limit: ${APP_MEM_LIMIT:-1g}
+    # RAM-Grenze: App 768 MB + Datenbank 256 MB = 1 GB insgesamt (ohne zusätzlichen Swap)
+    mem_limit: ${APP_MEM_LIMIT:-768m}
+    memswap_limit: ${APP_MEM_LIMIT:-768m}
     volumes:
       - ${APPDATA_DIR:-/mnt/user/appdata/legendenhelper}/data:/data
     depends_on:
@@ -30,6 +30,11 @@ services:
     image: postgres:16-alpine
     container_name: legendenhelper-db
     restart: unless-stopped
+    mem_limit: ${DB_MEM_LIMIT:-256m}
+    memswap_limit: ${DB_MEM_LIMIT:-256m}
+    # Speichereinstellungen passend zur RAM-Grenze
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "effective_cache_size=128MB", "-c", "work_mem=4MB",
+              "-c", "maintenance_work_mem=32MB", "-c", "max_connections=30"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-legendenhelper}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

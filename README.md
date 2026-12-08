@@ -93,7 +93,7 @@ Mindestens diese Werte setzen:
 | `PUBLIC_BASE_URL` | spätere öffentliche Adresse, z. B. `https://legenden.meinefirma.de` |
 | `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` | Zugang des ersten Superadmins |
 | `APP_PORT` | HTTP-Port der App (Standard `8083`) |
-| `APP_MEM_LIMIT` | RAM-Grenze des App-Containers (Standard `1g`) |
+| `APP_MEM_LIMIT` / `DB_MEM_LIMIT` | RAM-Grenzen: App `768m` + Datenbank `256m` = **1 GB insgesamt** |
 | `PUID` / `PGID` | Benutzer/Gruppe für die Dateien in `data/` (Unraid-Standard `99`/`100` = nobody:users) |
 
 Persistente Daten liegen unter `APPDATA_DIR` (Standard `/mnt/user/appdata/legendenhelper`):
