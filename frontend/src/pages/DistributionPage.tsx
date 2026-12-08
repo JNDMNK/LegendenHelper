@@ -76,10 +76,10 @@ export default function DistributionPage() {
             <p className="muted">Keine Berechtigung zum Import.</p>
           </div>
         )}
-        <div className="tile tile-disabled">
+        <Link className="tile tile-link" to={`/verteilungen/${d.id}/protokolle`}>
           <h3>Messprotokoll</h3>
-          <p className="muted">Folgt in Meilenstein 6.</p>
-        </div>
+          <p className="muted">Prüfprotokoll nach DIN VDE 0100-600: Messwerte mit Grenzwertprüfung, Besichtigen/Erproben, Unterschrift.</p>
+        </Link>
       </div>
 
       <ImportVersions distributionId={d.id} />

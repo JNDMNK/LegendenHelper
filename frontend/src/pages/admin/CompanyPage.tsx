@@ -6,6 +6,7 @@ import { useAuth } from "../../auth";
 import { useCompanyContext } from "../../companyContext";
 import { ErrorBox, Field, FormGrid, SuccessBox } from "../../components/Form";
 import { ImportSettingsSection } from "./ImportSettingsSection";
+import { ProtocolLimitsSection } from "./ProtocolLimitsSection";
 
 type Values = Pick<Company, "name" | "street" | "zip_code" | "city" | "phone" | "fax" | "email" | "website">;
 
@@ -141,6 +142,7 @@ export default function CompanyPage() {
       </section>
       <LogoSection company={c} />
       <ImportSettingsSection companyId={c.id} />
+      <ProtocolLimitsSection companyId={c.id} />
     </div>
   );
 }

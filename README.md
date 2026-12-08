@@ -4,7 +4,7 @@ Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Lege
 (angelehnt an DIN VDE 0100-600 / ZVEH). Mandantenfähig, responsiv (PC, Tablet, Handy) und als PWA installierbar.
 
 > **Stand:** Meilenstein 5 (Grundgerüst, Sicherheit, Mandanten und Rollen, Stammdaten-Oberfläche, Legenden-Editor,
-> StriePlan-Import, Import aus PDF/Scan/Foto mit Texterkennung und optionaler KI). Den Umfang der weiteren Meilensteine beschreibt [docs/ROADMAP.md](docs/ROADMAP.md).
+> StriePlan-Import, Import aus PDF/Scan/Foto mit Texterkennung und optionaler KI, Messprotokoll). Den Umfang der weiteren Meilensteine beschreibt [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -17,6 +17,7 @@ Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Lege
 5. [Update](#update)
 6. [Backup und Wiederherstellung](#backup-und-wiederherstellung)
 6a. [Legende und StriePlan-Import](#legende-und-strieplan-import)
+6b. [Messprotokoll](#messprotokoll)
 7. [Rollen und Berechtigungen](#rollen-und-berechtigungen)
 8. [Sicherheit](#sicherheit)
 9. [Build-Pipeline (GitHub Actions)](#build-pipeline-github-actions)
@@ -307,6 +308,28 @@ nur ein Vorschlag und läuft durch die Prüfansicht. Der Container braucht dafü
 Unraid: Tesseract ist im Image enthalten, es ist nichts zusätzlich zu installieren.
 
 ---
+
+## Messprotokoll
+
+UV → Kachel **„Messprotokoll“** → „Neues Protokoll“ (oder „Wiederholungsprüfung“: übernimmt die Kopfdaten des
+letzten Protokolls). Die Stromkreise kommen aus der Legende (ausgeblendete Zeilen nicht).
+
+- **Messwerte:** *Tabelle* für PC/Tablet (Enter/Pfeiltasten springen zur nächsten Zeile derselben Spalte) oder
+  *Schnelleingabe* fürs Handy (ein Stromkreis pro Seite, große Felder, Zahlentastatur, „Weiter“). Erfasst werden Riso
+  ohne/mit Verbraucher, RPE, Zs/Ik L-PE, Zi/Ik L-N, RCD IΔn/Auslösestrom/tA/UL, RCD-Test, Drehfeld, Bewertung,
+  Bemerkung. Wird nur Zs (oder nur Ik) gemessen, rechnet die App den anderen Wert aus (**Ik = U₀ / Zs**).
+  Speichern erfolgt automatisch.
+- **Grenzwertprüfung:** grün = eingehalten, rot = nicht eingehalten (Grenzwert als Tooltip bzw. unter dem Feld).
+  Zs: U₀ / Ia (LS: 5/10/20 × In für B/C/D; gG-Sicherungen: Ia in 0,4 s) × Korrekturfaktor; bei Stromkreisen hinter
+  einem RCD alternativ UL / IΔn. Riso ≥ 1 MΩ, RPE ≤ 1 Ω, RCD-Auslösestrom 0,5–1 × IΔn, tA ≤ 300 ms, UL ≤ 50 V.
+  Alle Werte stellt der Firmen-Admin unter *Firma → Grenzwerte Messprotokoll* ein. Die Prüfung ist eine Hilfe und
+  ersetzt nicht die Bewertung durch die Prüfperson.
+- **Kopfdaten, Besichtigen/Erproben, Potentialausgleich** wie in der Vorlage (i. O. / n. i. O., „Alle i. O.“).
+- **Ergebnis & Unterschrift:** Prüfergebnis, Plakette, nächster Termin, Erklärung der Prüfperson; Unterschrift von
+  Prüfer und Auftraggeber mit Finger/Stift. „Abschließen“ (braucht Ergebnis, Erklärung und Prüfer-Unterschrift)
+  sperrt das Protokoll und friert den Stand der Stromkreise ein. Wieder öffnen kann nur die Projektleitung; die
+  Unterschriften verfallen dann.
+- Zeilen mit Messwerten werden beim erneuten Plan-Import nie gelöscht. Alle Änderungen stehen im Verlauf der UV.
 
 ## Rollen und Berechtigungen
 

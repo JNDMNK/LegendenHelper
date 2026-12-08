@@ -1,0 +1,133 @@
+export type EvalStatus = "ok" | "fail" | "info" | "empty";
+export interface EvalResult {
+  status: EvalStatus;
+  limit: string;
+  msg: string;
+}
+
+export interface ProtoCircuit {
+  id: string | null;
+  bmk: string;
+  rcd_ref: string;
+  description: string;
+  device_type: string;
+  characteristic: string;
+  rated_current: string;
+  poles?: string;
+  rcd_residual_ma: string;
+  rcd_type?: string;
+  cable_type?: string;
+  cable_cross_section?: string;
+  is_rcd: boolean;
+  rcd_protected: boolean;
+  orphan?: boolean;
+}
+
+export interface ProtoRow {
+  circuit: ProtoCircuit;
+  id: string | null;
+  values: Record<string, string>;
+  derived: Record<string, string>;
+  evaluation: Record<string, EvalResult>;
+  version: number;
+  updated_by: string;
+  updated_at: string | null;
+}
+
+export interface Signature {
+  name: string;
+  place: string;
+  date: string;
+  image: string;
+  signed_at: string;
+  user_email: string;
+}
+
+export type Header = Record<string, unknown> & {
+  checks?: Record<string, Record<string, string>>;
+  pruefung_nach?: string[];
+};
+
+export interface InspectionBrief {
+  id: string;
+  number: string;
+  status: "entwurf" | "abgeschlossen";
+  version: number;
+  pruefer: string;
+  beginn: string;
+  anlass: string;
+  ergebnis: string;
+  signed: string[];
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  closed_by: string;
+}
+
+export interface Inspection extends InspectionBrief {
+  header: Header;
+  signatures: Record<string, Signature>;
+  distribution: { id: string; name: string; project_id: string; project_name: string; net_form: string };
+  rows: ProtoRow[];
+  summary: { circuits: number; measured: number; fails: number; problems: string[] };
+  limits: Record<string, unknown>;
+  u0: number;
+  permissions: string[];
+}
+
+export interface Definition {
+  values: Record<string, { label: string; unit: string }>;
+  choices: Record<string, { label: string; options: string[] }>;
+  checks: { key: string; label: string; kind: "io" | "check"; items: { key: string; label: string }[] }[];
+  standards: { key: string; label: string }[];
+  reasons: { key: string; label: string }[];
+}
+
+/** Spalten der Messwerttabelle (Reihenfolge wie im Protokoll). */
+export const MEASURE_COLS: { key: string; short: string; unit: string; group: string; rcdOnly?: boolean; lineOnly?: boolean }[] = [
+  { key: "riso_wo", short: "ohne", unit: "MΩ", group: "Riso", lineOnly: true },
+  { key: "riso_w", short: "mit", unit: "MΩ", group: "Riso", lineOnly: true },
+  { key: "rpe", short: "RPE", unit: "Ω", group: "Schutzleiter", lineOnly: true },
+  { key: "zs", short: "Zs", unit: "Ω", group: "L-PE", lineOnly: true },
+  { key: "ik_lpe", short: "Ik", unit: "A", group: "L-PE", lineOnly: true },
+  { key: "zn", short: "Zi", unit: "Ω", group: "L-N", lineOnly: true },
+  { key: "ik_ln", short: "Ik", unit: "A", group: "L-N", lineOnly: true },
+  { key: "rcd_in", short: "IΔn", unit: "mA", group: "RCD", rcdOnly: true },
+  { key: "rcd_imess", short: "Imess", unit: "mA", group: "RCD", rcdOnly: true },
+  { key: "rcd_ta", short: "tA", unit: "ms", group: "RCD", rcdOnly: true },
+  { key: "rcd_ul", short: "UL", unit: "V", group: "RCD", rcdOnly: true },
+];
+
+export const IO_LABEL: Record<string, string> = { io: "i. O.", nio: "n. i. O.", rechts: "rechts", links: "links" };
+
+export function protectionLabel(c: ProtoCircuit): string {
+  if (c.is_rcd && c.device_type === "RCD") {
+    return [c.rated_current && `${c.rated_current} A`, c.rcd_residual_ma && `${c.rcd_residual_ma} mA`, c.rcd_type]
+      .filter(Boolean)
+      .join(" / ");
+  }
+  const ch = c.characteristic || "";
+  const base = ch.length > 1 ? [ch, c.rated_current && `${c.rated_current.replace(/A$/i, "")} A`].filter(Boolean).join(" ")
+    : `${ch}${c.rated_current || ""}`;
+  return [base, c.device_type === "RCBO" && c.rcd_residual_ma ? `${c.rcd_residual_ma} mA` : ""].filter(Boolean).join(" / ");
+}
+
+/** Messwerte, die für den Stromkreis sinnvoll sind (RCD: Auslöseprüfung; RCBO: beides). */
+export function relevantCols(c: ProtoCircuit) {
+  if (c.device_type === "RCD") return MEASURE_COLS.filter((m) => m.rcdOnly);
+  if (c.device_type === "RCBO") return MEASURE_COLS;
+  return MEASURE_COLS.filter((m) => !m.rcdOnly);
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  riso_wo: "Riso ohne", riso_w: "Riso mit", rpe: "RPE", zs: "Zs", ik_lpe: "Ik L-PE", zn: "Zi", ik_ln: "Ik L-N",
+  rcd_in: "IΔn", rcd_imess: "RCD-Auslösestrom", rcd_ta: "Auslösezeit", rcd_ul: "UL", rcd_test: "RCD-Test",
+  rotary: "Drehfeld", result: "Bewertung",
+};
+export const fieldLabels = (msg: string) => msg.split(", ").filter(Boolean).map((k) => FIELD_LABELS[k] ?? k).join(", ");
+
+export function summarize(rows: ProtoRow[]) {
+  const st = (r: ProtoRow) => r.evaluation._row?.status ?? "empty";
+  return { circuits: rows.length, measured: rows.filter((r) => st(r) !== "empty").length,
+    fails: rows.filter((r) => st(r) === "fail").length };
+}
