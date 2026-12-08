@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from .api import auth, companies, imports, legend, projects
+from .api import auth, companies, imports, legend, projects, protocol
 from .config import get_settings
 from .core.middleware import BodySizeLimitMiddleware, CSRFMiddleware, SecurityHeadersMiddleware
 from .db import engine
@@ -49,6 +49,7 @@ app.include_router(companies.router)
 app.include_router(projects.router)
 app.include_router(legend.router)
 app.include_router(imports.router)
+app.include_router(protocol.router)
 
 
 @app.get("/api/health")

@@ -275,6 +275,46 @@ class ChangeLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
 
+class Inspection(TimestampMixin, Base):
+    """Prüfprotokoll (Erst- oder Wiederholungsprüfung) einer Verteilung."""
+
+    __tablename__ = "inspections"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    distribution_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("distributions.id", ondelete="CASCADE"), index=True)
+    number: Mapped[str] = mapped_column(String(50), default="")  # „Nr.“ des Protokolls
+    status: Mapped[str] = mapped_column(String(20), default="entwurf")  # entwurf | abgeschlossen
+    header: Mapped[dict] = mapped_column(JsonType, default=dict)  # Kopfdaten, Besichtigen/Erproben, Ergebnis
+    signatures: Mapped[dict] = mapped_column(JsonType, default=dict)  # pruefer / auftraggeber
+    snapshot: Mapped[dict] = mapped_column(JsonType, default=dict)  # Stand der Stromkreise beim Abschluss
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by_email: Mapped[str] = mapped_column(String(254), default="")
+
+    measurements: Mapped[list[Measurement]] = relationship(back_populates="inspection", cascade="all, delete-orphan")
+
+
+class Measurement(Base):
+    """Messwerte eines Stromkreises in einem Prüfprotokoll."""
+
+    __tablename__ = "measurements"
+    __table_args__ = (UniqueConstraint("inspection_id", "circuit_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    inspection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inspections.id", ondelete="CASCADE"), index=True)
+    circuit_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("circuits.id", ondelete="SET NULL"), index=True)
+    label: Mapped[str] = mapped_column(String(300), default="")  # BMK + Bezeichnung (falls die Zeile gelöscht wird)
+    values: Mapped[dict] = mapped_column(JsonType, default=dict)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_by_email: Mapped[str] = mapped_column(String(254), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    inspection: Mapped[Inspection] = relationship(back_populates="measurements")
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
 
@@ -291,7 +331,8 @@ class AuditLog(Base):
 
 
 # Tabellen mit company_id, die per RLS geschützt werden
-TENANT_TABLES = ["projects", "project_members", "distributions", "rails", "circuits", "change_log"]
+TENANT_TABLES = ["projects", "project_members", "distributions", "rails", "circuits", "change_log", "inspections",
+                 "measurements"]
 
 
 class ImportFile(Base):

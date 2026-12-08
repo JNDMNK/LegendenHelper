@@ -434,3 +434,64 @@ def put_import_settings(company_id: uuid.UUID, data: ImportSettingsIn, request: 
           details=changes, ip=client_ip(request))
     db.commit()
     return import_settings_out(c)
+
+
+# ---------------------------------------------------------------- Grenzwerte Messprotokoll
+class ProtocolLimitsIn(BaseModel):
+    u0: float | None = Field(None, ge=50, le=1000)
+    riso_min: float | None = Field(None, ge=0, le=1000)
+    rpe_max: float | None = Field(None, ge=0, le=100)
+    zs_factor: float | None = Field(None, ge=0.1, le=1)
+    rcd_ta_max: float | None = Field(None, ge=1, le=5000)
+    rcd_imess_min: float | None = Field(None, ge=0, le=2)
+    rcd_imess_max: float | None = Field(None, ge=0, le=2)
+    ul_max: float | None = Field(None, ge=1, le=500)
+    drop_max: float | None = Field(None, ge=0, le=100)
+    ia_factor: dict[str, float] | None = None
+    gg_ia: dict[str, float] | None = None
+    reset: bool = False  # alles auf Standard zurücksetzen
+
+
+def _limits_out(c: Company) -> dict:
+    from ..services import protocol as proto
+
+    return {"limits": proto.limits_for(c.settings), "defaults": proto.DEFAULT_LIMITS,
+            "custom": sorted((c.settings or {}).get("protocol_limits", {}))}
+
+
+@router.get("/companies/{company_id}/protocol-limits")
+def get_protocol_limits(company_id: uuid.UUID, user: User = Depends(require_company_perm(Perm.COMPANY_SETTINGS)),
+                        db: Session = Depends(get_db)) -> dict:
+    c = db.get(Company, _resolve_company_id(user, company_id))
+    if not c:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Firma nicht gefunden.")
+    return _limits_out(c)
+
+
+@router.put("/companies/{company_id}/protocol-limits")
+def put_protocol_limits(company_id: uuid.UUID, data: ProtocolLimitsIn, request: Request,
+                        user: User = Depends(require_company_perm(Perm.COMPANY_SETTINGS)),
+                        db: Session = Depends(get_db)) -> dict:
+    from ..services import protocol as proto
+
+    c = db.get(Company, _resolve_company_id(user, company_id))
+    if not c:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Firma nicht gefunden.")
+    s = dict(c.settings or {})
+    custom = {} if data.reset else dict(s.get("protocol_limits") or {})
+    for k, v in data.model_dump(exclude_unset=True, exclude={"reset"}).items():
+        if v is None:
+            continue
+        if k in ("ia_factor", "gg_ia"):
+            v = {str(kk).strip().upper() if k == "ia_factor" else str(kk).strip(): float(vv)
+                 for kk, vv in v.items() if str(kk).strip() and 0 < float(vv) < 100000}
+        custom[k] = v
+    lim = {**proto.DEFAULT_LIMITS, **custom}
+    if float(lim["rcd_imess_min"]) > float(lim["rcd_imess_max"]):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Der untere RCD-Auslösestrom liegt über dem oberen.")
+    s["protocol_limits"] = custom
+    c.settings = s
+    audit(db, "company.protocol_limits", user=user, company_id=c.id, entity_type="company", entity_id=c.id,
+          details={"reset": data.reset, "fields": sorted(custom)}, ip=client_ip(request))
+    db.commit()
+    return _limits_out(c)
