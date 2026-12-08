@@ -3,6 +3,9 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage, formatDateTime } from "../api";
 import { FIELD_LABELS } from "../legend/types";
+import { PlanReview, ReviewOptions } from "../import/PlanReview";
+
+const ACCEPT = ".e-design,.pdf,.png,.jpg,.jpeg";
 
 interface Board {
   key: string;
@@ -25,6 +28,15 @@ interface ImportInfo {
   project: Record<string, string>;
   boards: Board[];
   duplicate?: boolean;
+  kind_label: string;
+  status: "ready" | "processing" | "error";
+  error: string;
+  progress: string;
+  file_type: string;
+  pages: number;
+  method: string;
+  edited: boolean;
+  document: boolean;
 }
 interface ImportDetail extends ImportInfo {
   permissions: string[];
@@ -49,8 +61,7 @@ interface Preview {
   rails: string[];
   warnings: string[];
 }
-interface Options {
-  categories: { key: string; label: string }[];
+interface Options extends ReviewOptions {
   default_import: string[];
   default_visible: string[];
 }
@@ -81,6 +92,8 @@ export default function ImportPage() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
+  const [method, setMethod] = useState("auto");
+  const options = useQuery({ queryKey: ["import-options"], queryFn: () => api<Options>("/api/import/options"), staleTime: 60_000 });
 
   const history = useQuery({
     queryKey: ["imports", projectId],
@@ -93,14 +106,16 @@ export default function ImportPage() {
 
   async function upload(file: File) {
     setError(null);
-    if (!file.name.toLowerCase().endsWith(".e-design")) {
-      setError("Bitte ein StriePlan-Projekt (.e-design) wählen. PDF und Fotos folgen in Meilenstein 5.");
+    const lower = file.name.toLowerCase();
+    if (!ACCEPT.split(",").some((ext) => lower.endsWith(ext))) {
+      setError("Bitte ein StriePlan-Projekt (.e-design), ein PDF oder ein Foto (PNG/JPG) wählen.");
       return;
     }
     setUploading(true);
     try {
       const fd = new FormData();
       fd.append("file", file);
+      fd.append("method", method);
       const res = await api<ImportInfo>(`/api/projects/${projectId}/imports`, { method: "POST", body: fd });
       await qc.invalidateQueries({ queryKey: ["imports", projectId] });
       setImportId(res.id);
@@ -136,15 +151,38 @@ export default function ImportPage() {
           >
             <input
               type="file"
-              accept=".e-design"
+              accept={ACCEPT}
               disabled={uploading}
               onChange={(e: ChangeEvent<HTMLInputElement>) => e.target.files?.[0] && void upload(e.target.files[0])}
             />
-            <strong>{uploading ? "Wird hochgeladen und gelesen …" : "StriePlan-Projekt (.e-design) auswählen oder hierher ziehen"}</strong>
+            <strong>{uploading ? "Wird hochgeladen …" : "Verteilerplan auswählen oder hierher ziehen"}</strong>
             <span className="muted small">
-              Alle Verteiler der Datei werden erkannt. Die Originaldatei wird versioniert an der UV gespeichert.
+              StriePlan-Projekt (.e-design) – am genauesten, alle Verteiler werden erkannt. Alternativ Plan als PDF oder Foto. Die
+              Originaldatei wird versioniert an der UV gespeichert.
             </span>
           </label>
+          <div className="method-row">
+            <label>
+              Auswertung von PDF/Foto{" "}
+              <select value={method} onChange={(e) => setMethod(e.target.value)}>
+                {(options.data?.methods ?? [{ key: "auto", label: "Automatisch", available: true }]).map((m) => (
+                  <option key={m.key} value={m.key} disabled={!m.available}>
+                    {m.label}
+                    {m.available ? "" : " (nicht eingerichtet)"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="muted small">
+              {method === "ai"
+                ? "Der Plan wird zur Auswertung an Anthropic (Claude) übertragen."
+                : method === "auto"
+                  ? "Textebene des PDFs, bei Scans und Fotos automatisch Texterkennung."
+                  : method === "ocr"
+                    ? "Texterkennung auf dem Server – für Scans und Fotos."
+                    : "Nur die Textebene des PDFs (exportierte Pläne)."}
+            </span>
+          </div>
           {error && <div className="alert alert-error">{error}</div>}
 
           {(history.data?.length ?? 0) > 0 && (
@@ -156,7 +194,8 @@ export default function ImportPage() {
                     <span>
                       <strong>{h.filename}</strong>{" "}
                       <span className="muted small">
-                        {formatDateTime(h.created_at)} · {h.uploaded_by} · {h.boards.length} Verteiler
+                        {formatDateTime(h.created_at)} · {h.uploaded_by} · {h.kind_label}
+                        {h.status === "ready" ? ` · ${h.boards.length} Verteiler` : h.status === "error" ? " · Fehler" : " · wird ausgewertet"}
                       </span>
                     </span>
                     <span className="btn-row">
@@ -183,8 +222,13 @@ export default function ImportPage() {
 function ImportWizard({ importId, preferredUv, onReset }: { importId: string; preferredUv: string | null; onReset: () => void }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const detail = useQuery({ queryKey: ["import", importId], queryFn: () => api<ImportDetail>(`/api/imports/${importId}`) });
-  const options = useQuery({ queryKey: ["import-options"], queryFn: () => api<Options>("/api/import/options"), staleTime: Infinity });
+  const detail = useQuery({
+    queryKey: ["import", importId],
+    queryFn: () => api<ImportDetail>(`/api/imports/${importId}`),
+    refetchInterval: (query) => (query.state.data?.status === "processing" ? 1500 : false),
+  });
+  const options = useQuery({ queryKey: ["import-options"], queryFn: () => api<Options>("/api/import/options"), staleTime: 60_000 });
+  const [reviewDirty, setReviewDirty] = useState(false);
   const [choices, setChoices] = useState<Record<string, BoardChoice>>({});
   const [active, setActive] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
@@ -195,7 +239,7 @@ function ImportWizard({ importId, preferredUv, onReset }: { importId: string; pr
 
   // Vorbelegung: bekannte Zuordnung, sonst neue UV; von einer UV aus aufgerufen -> diese UV
   useEffect(() => {
-    if (!detail.data || !options.data || Object.keys(choices).length) return;
+    if (!detail.data || detail.data.status !== "ready" || !options.data || Object.keys(choices).length) return;
     const d = detail.data;
     const init: Record<string, BoardChoice> = {};
     const single = d.boards.length === 1;
@@ -219,6 +263,82 @@ function ImportWizard({ importId, preferredUv, onReset }: { importId: string; pr
   if (detail.error || !detail.data) return <div className="alert alert-error">{(detail.error as Error)?.message}</div>;
   const d = detail.data;
   const canCreate = d.permissions.includes("distribution.edit");
+  const canImport = d.permissions.includes("import.run");
+
+  async function reanalyze(m: string) {
+    setError(null);
+    try {
+      await api(`/api/imports/${importId}/analyze`, { method: "POST", body: { method: m } });
+      setChoices({});
+      setActive(null);
+      await qc.invalidateQueries({ queryKey: ["import", importId] });
+      await qc.invalidateQueries({ queryKey: ["import-result", importId] });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  const header = (
+    <section className="panel">
+      <div className="row-between">
+        <div>
+          <h2>{d.filename}</h2>
+          <p className="muted small">
+            {d.kind_label} · hochgeladen {formatDateTime(d.created_at)} von {d.uploaded_by}
+            {d.pages ? ` · ${d.pages} ${d.pages === 1 ? "Seite" : "Seiten"}` : ""}
+            {d.project?.name ? ` · Projekt in der Datei: ${d.project.name}` : ""}
+            {d.edited ? " · von Hand korrigiert" : ""}
+          </p>
+        </div>
+        <div className="btn-row">
+          <a className="btn btn-ghost" href={`/api/imports/${importId}/download`}>
+            Original herunterladen
+          </a>
+          <button className="btn" onClick={onReset}>
+            Andere Datei
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+
+  if (d.status === "processing") {
+    return (
+      <>
+        {header}
+        <section className="panel analysis-status" aria-live="polite">
+          <span className="spinner" aria-hidden />
+          <div>
+            <strong>Plan wird ausgewertet …</strong>
+            <p className="muted small">{d.progress || "Bitte einen Moment Geduld."} Die Seite aktualisiert sich automatisch.</p>
+          </div>
+        </section>
+      </>
+    );
+  }
+  if (d.status === "error") {
+    return (
+      <>
+        {header}
+        <section className="panel">
+          <div className="alert alert-error">{d.error || "Die Auswertung ist fehlgeschlagen."}</div>
+          {canImport && options.data && (
+            <div className="btn-row">
+              <span className="muted small">Anders auswerten:</span>
+              {options.data.methods
+                .filter((m) => m.key !== "auto")
+                .map((m) => (
+                  <button key={m.key} className="btn" disabled={!m.available} onClick={() => void reanalyze(m.key)}>
+                    {m.label}
+                  </button>
+                ))}
+            </div>
+          )}
+          {error && <div className="alert alert-error">{error}</div>}
+        </section>
+      </>
+    );
+  }
   const set = (key: string, patch: Partial<BoardChoice>) => setChoices((c) => ({ ...c, [key]: { ...c[key], ...patch } }));
   const selected = d.boards.filter((b) => choices[b.key]?.selected);
 
@@ -280,25 +400,25 @@ function ImportWizard({ importId, preferredUv, onReset }: { importId: string; pr
 
   return (
     <>
+      {header}
+      {d.document && options.data && (
+        <PlanReview
+          importId={importId}
+          pages={d.pages}
+          kindLabel={d.kind_label}
+          options={options.data}
+          canEdit={canImport}
+          onDirty={setReviewDirty}
+          onReanalyze={reanalyze}
+          onSaved={() => {
+            setChoices({});
+            void qc.invalidateQueries({ queryKey: ["import", importId] });
+            void qc.invalidateQueries({ queryKey: ["import-preview", importId] });
+          }}
+        />
+      )}
       <section className="panel">
-        <div className="row-between">
-          <div>
-            <h2>{d.filename}</h2>
-            <p className="muted small">
-              {d.kind === "strieplan" ? "ABB StriePlan" : d.kind} · hochgeladen {formatDateTime(d.created_at)} von {d.uploaded_by}
-              {d.project?.name ? ` · Projekt in der Datei: ${d.project.name}` : ""}
-            </p>
-          </div>
-          <div className="btn-row">
-            <a className="btn btn-ghost" href={`/api/imports/${importId}/download`}>
-              Original herunterladen
-            </a>
-            <button className="btn" onClick={onReset}>
-              Andere Datei
-            </button>
-          </div>
-        </div>
-        <h3 className="form-section">Verteiler in der Datei</h3>
+        <h3 className="form-section">{d.document ? "In die Legende übernehmen" : "Verteiler in der Datei"}</h3>
         <div className="board-list">
           {d.boards.map((b) => {
             const c = choices[b.key];
@@ -357,11 +477,11 @@ function ImportWizard({ importId, preferredUv, onReset }: { importId: string; pr
       {error && <div className="alert alert-error">{error}</div>}
       <div className="sticky-actions">
         <span className="muted small">
-          {selected.length} von {d.boards.length} Verteilern ausgewählt
+          {reviewDirty ? "Bitte zuerst die Korrekturen speichern." : `${selected.length} von ${d.boards.length} Verteilern ausgewählt`}
         </span>
         <button
           className="btn btn-primary"
-          disabled={applying || selected.length === 0 || selected.some((b) => !choices[b.key].target && !canCreate)}
+          disabled={applying || reviewDirty || selected.length === 0 || selected.some((b) => !choices[b.key].target && !canCreate)}
           onClick={() => void apply()}
         >
           {applying ? "Übernehme …" : "Import übernehmen"}
@@ -404,7 +524,7 @@ function BoardReview({
   return (
     <section className="panel">
       <div className="row-between">
-        <h2>Prüfansicht: {board.name}</h2>
+        <h2>Abgleich mit der Legende: {board.name}</h2>
         {q.data && (
           <div className="diff-counts">
             {(["added", "changed", "conflict", "removed", "unchanged"] as const).map((k) =>

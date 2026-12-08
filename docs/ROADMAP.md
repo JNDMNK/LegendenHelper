@@ -8,7 +8,7 @@
 | 2 | Stammdaten-UI: Firmen, Nutzer, Projekte, UVs, Projektrechte, Firmendaten + Logo, Audit-Log; responsives Layout | ✅ |
 | 3 | Legenden-Editor: Reihen/Hutschienen, Drag & Drop, Duplizieren, Autosave, Änderungsverlauf | ✅ |
 | 4 | StriePlan-Import (`.e-design`): Auswahl mehrerer Verteiler, Prüfansicht, Diff beim Re-Import (Messwerte bleiben erhalten), Versionierung der Originale | ✅ |
-| 5 | Fallback-Import: PDF-Textebene (StriePlan-Layout), Tesseract-OCR, optional KI; Prüfansicht neben dem Plan | offen |
+| 5 | Fallback-Import: PDF-Textebene (StriePlan-Layout), Tesseract-OCR, optional KI; Prüfansicht neben dem Plan | ✅ |
 | 6 | Messprotokoll: Kopfdaten, Messwerte, Grenzwertprüfung (einstellbar), Besichtigen/Erproben, Unterschrift, Schnelleingabe | offen |
 | 7 | PDF-Export im Layout der Firmenvorlagen (serverseitig mit Chromium) | offen |
 | 8 | Offline-Erfassung (Sync-Queue), Export/Import von Firma/Projekt, Abschluss der Doku | offen |
@@ -40,6 +40,15 @@
   Drehfeld, Bewertung, Bemerkung). Das **PDF zeigt genau die Spalten der Vorlage**.
 - Zs und Ik werden ineinander umgerechnet (Ik = U₀ / Zs), egal welcher der beiden Werte gemessen wurde.
 - Die Spalte „Fehlercode“ wird **nicht** befüllt; im PDF bleibt sie leer, damit das Layout erhalten bleibt.
+
+### Import aus PDF/Scan/Foto (M5)
+- Ein Adapter je Weg (`importers/document.py` für Textebene und OCR, `importers/ai.py` für die KI). Alle liefern
+  dasselbe `ImportResult` wie der StriePlan-Import; Abgleich und Übernahme sind gemeinsam.
+- Die Auswertung läuft in einem Hintergrund-Thread; der Status steht am Import (`processing/ready/error`).
+  Nach einem Neustart werden hängende Auswertungen als abgebrochen markiert.
+- Ergebnisse werden als JSON neben dem Original abgelegt und können in der Prüfansicht bearbeitet werden.
+- Grenzen: OCR liest senkrechte Gerätebeschriftungen (gedrehte StriePlan-Blätter als Scan) kaum; die KI ist optional
+  und pro Firma mit eigenem Schlüssel abschaltbar.
 
 ### Leitungen
 - StriePlan speichert Querschnitte (Feld „qmm“), aber keinen Leitungstyp. Der Typ (z. B. NYM-J) wird über eine

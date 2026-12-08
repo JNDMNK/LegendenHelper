@@ -5,6 +5,7 @@ import { api, Company, errorMessage } from "../../api";
 import { useAuth } from "../../auth";
 import { useCompanyContext } from "../../companyContext";
 import { ErrorBox, Field, FormGrid, SuccessBox } from "../../components/Form";
+import { ImportSettingsSection } from "./ImportSettingsSection";
 
 type Values = Pick<Company, "name" | "street" | "zip_code" | "city" | "phone" | "fax" | "email" | "website">;
 
@@ -139,6 +140,7 @@ export default function CompanyPage() {
         </form>
       </section>
       <LogoSection company={c} />
+      <ImportSettingsSection companyId={c.id} />
     </div>
   );
 }

@@ -3,8 +3,8 @@
 Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Legenden und Messprotokolle**
 (angelehnt an DIN VDE 0100-600 / ZVEH). Mandantenfähig, responsiv (PC, Tablet, Handy) und als PWA installierbar.
 
-> **Stand:** Meilenstein 4 (Grundgerüst, Sicherheit, Mandanten und Rollen, Stammdaten-Oberfläche, Legenden-Editor,
-> StriePlan-Import). Den Umfang der weiteren Meilensteine beschreibt [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Stand:** Meilenstein 5 (Grundgerüst, Sicherheit, Mandanten und Rollen, Stammdaten-Oberfläche, Legenden-Editor,
+> StriePlan-Import, Import aus PDF/Scan/Foto mit Texterkennung und optionaler KI). Den Umfang der weiteren Meilensteine beschreibt [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -257,6 +257,36 @@ Hinweise:
 - Die Reihen ergeben sich aus den Abschnitten des Stromlaufplans (Einspeisung, FI1, FI2 …). Die tatsächliche
   Belegung der Hutschienen lässt sich im Editor per Drag & Drop nachziehen.
 - Fehlersuche: `docker compose exec app python -m scripts.strieplan_dump /pfad/datei.e-design` zeigt, was erkannt wird.
+
+### Import aus PDF, Scan oder Foto
+
+Liegt keine `.e-design`-Datei vor, nimmt derselbe Import-Dialog auch **PDF, PNG und JPEG** an (max. Größe wie beim
+Upload eingestellt). Wählbare Wege:
+
+| Weg | Wofür | Hinweise |
+|---|---|---|
+| **Automatisch** | Standard | PDF-Textebene; enthält das PDF nur Bilder, wird automatisch auf Texterkennung umgeschaltet. |
+| **PDF-Textebene** | aus StriePlan (u. ä.) exportierte PDFs | schnell und genau; erkennt BMK, Bemessung, Pole, Zielbezeichnung, Querschnitt, Abgangsverweise (FI-Zuordnung über Blätter hinweg). |
+| **Texterkennung (OCR)** | Scans und Fotos | Tesseract (Deutsch) läuft lokal im Container. Waagerechte Beschriftungen werden gut erkannt; **senkrecht gedruckte Gerätebeschriftungen meist nicht** – dafür die KI verwenden oder nacharbeiten. |
+| **KI-Auswertung** | schwierige Pläne, Fotos, Handskizzen | optional, siehe unten. |
+
+Die Auswertung läuft im Hintergrund (OCR ca. 1–3 s je Seite, KI bis zu einigen Minuten). Danach öffnet sich die
+**Prüfansicht neben dem Plan**: links die Planseite mit markierten Fundstellen, rechts die erkannten Zeilen. Ein
+Klick auf eine Zeile zeigt die Stelle im Plan, ein Klick auf eine Markierung springt zur Zeile. Zeilen können
+korrigiert, ergänzt oder gelöscht werden; unsichere Erkennungen (OCR-Konfidenz) sind markiert und filterbar.
+Erst nach dem Speichern geht es wie beim StriePlan-Import weiter (Abgleich, Optionen, Übernehmen). Das Original wird
+auch hier als Version an der UV abgelegt.
+
+**KI-Auswertung einschalten** (Firmen-Admin → Firma → „Import“):
+1. Bei Anthropic ein API-Konto anlegen und einen API-Schlüssel erzeugen (console.anthropic.com).
+2. Schlüssel eintragen, Modell wählen, „KI-Auswertung verwenden“ einschalten, speichern.
+
+Der Schlüssel wird verschlüsselt in der Datenbank gespeichert (`SECRET_KEY` als Grundlage) und nie wieder
+angezeigt. **Datenschutz:** Bei der KI-Auswertung wird die Plan-Datei an Anthropic übertragen. Das Ergebnis ist immer
+nur ein Vorschlag und läuft durch die Prüfansicht. Der Container braucht dafür ausgehenden Zugriff auf
+`api.anthropic.com`. Ohne Schlüssel oder ausgeschaltet bleibt alles lokal.
+
+Unraid: Tesseract ist im Image enthalten, es ist nichts zusätzlich zu installieren.
 
 ---
 
