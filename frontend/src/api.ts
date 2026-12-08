@@ -1,0 +1,113 @@
+// Dünner Wrapper um fetch: JSON, Cookies, CSRF-Header, deutsche Fehlermeldungen.
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function getCookie(name: string): string | null {
+  const m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)"));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+async function ensureCsrf(): Promise<string> {
+  let token = getCookie("lh_csrf");
+  if (!token) {
+    await fetch("/api/auth/csrf", { credentials: "same-origin" });
+    token = getCookie("lh_csrf");
+  }
+  return token ?? "";
+}
+
+function messageFrom(body: unknown, status: number): string {
+  if (body && typeof body === "object" && "detail" in body) {
+    const d = (body as { detail: unknown }).detail;
+    if (typeof d === "string") return d;
+    if (Array.isArray(d) && d.length) {
+      return d
+        .map((e: { msg?: string; loc?: string[] }) => {
+          const field = e.loc?.slice(-1)[0];
+          return field ? `${field}: ${e.msg}` : e.msg;
+        })
+        .join("; ");
+    }
+  }
+  if (status === 413) return "Die Datei ist zu groß.";
+  if (status >= 500) return "Serverfehler. Bitte später erneut versuchen.";
+  return `Fehler ${status}`;
+}
+
+export async function api<T = unknown>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = options.method ?? "GET";
+  const headers: Record<string, string> = {};
+  let body: BodyInit | undefined;
+  if (options.body instanceof FormData) {
+    body = options.body;
+  } else if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(options.body);
+  }
+  if (method !== "GET") headers["X-CSRF-Token"] = await ensureCsrf();
+
+  let res: Response;
+  try {
+    res = await fetch(path, { method, headers, body, credentials: "same-origin" });
+  } catch {
+    throw new ApiError(0, "Keine Verbindung zum Server.");
+  }
+  if (res.status === 204) return undefined as T;
+  const data = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
+  if (!res.ok) {
+    if (res.status === 403 && typeof data?.detail === "string" && data.detail.startsWith("CSRF")) {
+      // CSRF-Token erneuern und einmal wiederholen
+      await fetch("/api/auth/csrf", { credentials: "same-origin" });
+      if (!(options as { _retry?: boolean })._retry) return api<T>(path, { ...options, _retry: true } as typeof options);
+    }
+    throw new ApiError(res.status, messageFrom(data, res.status));
+  }
+  return data as T;
+}
+
+// ---------------------------------------------------------------- Typen
+export type CompanyRole = "admin" | "projektleiter" | "monteur" | "leser";
+
+export interface Me {
+  id: string;
+  email: string;
+  name: string;
+  role: CompanyRole;
+  is_superadmin: boolean;
+  company_id: string | null;
+  company_name: string | null;
+  totp_enabled: boolean;
+  permissions: string[];
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  number: string;
+  customer: string;
+  city: string;
+  status: string;
+  my_role: string;
+  distribution_count: number;
+  updated_at: string | null;
+}
+
+export const ROLE_LABELS: Record<string, string> = {
+  admin: "Firmen-Admin",
+  projektleiter: "Projektleiter",
+  monteur: "Monteur/Prüfer",
+  leser: "Leser",
+};
+
+export const STATUS_LABELS: Record<string, string> = {
+  angebot: "Angebot",
+  in_arbeit: "In Arbeit",
+  abgeschlossen: "Abgeschlossen",
+  archiviert: "Archiviert",
+};

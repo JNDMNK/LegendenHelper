@@ -1,0 +1,93 @@
+# Roadmap und Entscheidungen
+
+## Meilensteine
+
+| # | Inhalt | Status |
+|---|---|---|
+| 1 | Grundgerüst: Docker/Compose, DB/Migrationen, Login (argon2), Passwort-Reset, TOTP, CSRF, Rate-Limit, Proxy-Header, Mandanten + Rollen (inkl. RLS), Audit-Log, Seed, Berechtigungstests | ✅ |
+| 2 | Stammdaten-UI: Firmen, Nutzer, Projekte, UVs, Projektrechte; responsives Layout, PWA-Grundlage | offen |
+| 3 | Legenden-Editor: Reihen/Hutschienen, Drag & Drop, Duplizieren, Autosave, Änderungsverlauf | offen |
+| 4 | StriePlan-Import (`.e-design`): Auswahl mehrerer Verteiler, Prüfansicht, Diff beim Re-Import (Messwerte bleiben erhalten), Versionierung der Originale | offen |
+| 5 | Fallback-Import: PDF-Textebene (StriePlan-Layout), Tesseract-OCR, optional KI; Prüfansicht neben dem Plan | offen |
+| 6 | Messprotokoll: Kopfdaten, Messwerte, Grenzwertprüfung (einstellbar), Besichtigen/Erproben, Unterschrift, Schnelleingabe | offen |
+| 7 | PDF-Export im Layout der Firmenvorlagen (serverseitig mit Chromium) | offen |
+| 8 | Offline-Erfassung (Sync-Queue), Export/Import von Firma/Projekt, Abschluss der Doku | offen |
+
+## Fachliche Entscheidungen (mit dem Auftraggeber abgestimmt)
+
+### Legende
+- Es gibt **eine** Legenden-Vorlage für alle Projekte.
+- Spalten im PDF: **FI | F | Bezeichnung | pol. | Typ | max. A**. Kopf: Objekt/Adresse, AG/Adresse, HV/UV, Proj.-Nr.,
+  Zähler-Nr., Zählerstand, Standort, Raum, Monteur, Blatt/Ges., Datum, Zusatzbemerkung.
+  Blatt 1 hat 22 Zeilen, jedes Folgeblatt 30 Zeilen.
+- **Spalte FI** = Nummer bzw. Beschriftung des vorgeschalteten FI (RCD), so wie im Plan (z. B. „FI1“, „FI/8.1“).
+- In die Legende kommen nur Schutzorgane und Schalter mit BMK (Q, F, FI, K, S, t). Klemmen, Überspannungsableiter,
+  Meldeleuchten und Taster werden beim Import ausgeblendet, lassen sich aber zuschalten.
+
+### Messprotokoll
+- Layout nach Firmenvorlage „Prüfung elektrischer Anlagen – Prüfprotokoll“. Blatt 1 hat 10 Messzeilen, jedes
+  Folgeblatt 32. Enthalten sind Prüfung nach (VDE 0100-600, 0105-100, DGUV V3, BetrSichV, E-Check), Prüfanlass,
+  Netz und Netzform, Besichtigen/Erproben, Potentialausgleich, Messgeräte, Prüfergebnis und Unterschriften.
+- Die App **erfasst alle Messwerte** (Riso ohne/mit Verbraucher, RPE/Rlo, Zs, Ik L-PE/L-N, RCD IΔn/Imess/tA, UL,
+  Drehfeld, Bewertung, Bemerkung). Das **PDF zeigt genau die Spalten der Vorlage**.
+- Zs und Ik werden ineinander umgerechnet (Ik = U₀ / Zs), egal welcher der beiden Werte gemessen wurde.
+- Die Spalte „Fehlercode“ wird **nicht** befüllt; im PDF bleibt sie leer, damit das Layout erhalten bleibt.
+
+### Leitungen
+- StriePlan speichert Querschnitte (Feld „qmm“), aber keinen Leitungstyp. Der Typ (z. B. NYM-J) wird über eine
+  einstellbare Vorbelegung vorgeschlagen und als Vorschlag markiert.
+
+## Formatanalyse ABB StriePlan (`.e-design`, StriePlan 5.x)
+
+```
+<projekt>.e-design            ZIP
+├── xml                        <ABB_LP_Design_SW> v2.0 – Projekt, Kunde, Auftragnehmer,
+│                              Switchboard → Column → Cell → Device (Stückliste, ohne BMK)
+└── pdc                        ZIP
+    ├── <projekt>.ini          [PROJECT] PrjName/PrjNumber/PrjDate/Cust_*, SwitchBoards=<liste>,
+    │                          je Verteiler eine Sektion [<UV>] mit SB_* Feldern
+    ├── <projekt>.mdb          Access-DB (vermutlich Artikelkatalog; für den Import nicht nötig)
+    ├── <projekt>.str          Binär (Projektkopf)
+    ├── <projekt>_<UV>.slp     Stromlaufplan je Verteiler – MFC-CArchive-Serialisierung
+    │                          (CPage, CSchiene, CCircuit, CSymbol, CStriText …)
+    └── <projekt>_<UV>.cad     Aufbauplan je Verteiler (Felder/Module, Gerätepositionen mit BMK)
+```
+
+Strings sind MFC-`CString`s mit Längenpräfix (1 Byte, bei Bedarf 0xFF + 2 Byte). Ein Symbolsatz im `.slp` enthält
+der Reihe nach:
+1. angezeigte Texte (BMK und Bemessungswerte)
+2. Beschreibung, z. B. „Sicherungsautomat 3 pol.“
+3. Symbolkennung, z. B. `F3SLS`
+4. Kategorie
+5. Bemessungswerte, z. B. `C16`, `B16`/`0,03`, `40/0,03`, `NH00`/`160A`
+6. Symboldatei `*.sym`
+7. BMK
+8. Artikel, Bestellnummer, Hersteller und Kurzname
+
+Die Zielbeschriftung (Verbraucher) steht in `ZIELPOS`-Symbolen.
+
+Wichtige Symbolkennungen:
+
+| Kennung | Bedeutung |
+|---|---|
+| `F1SLS`/`F3SLS` | Leitungsschutzschalter 1-/3-polig |
+| `Q2SFILS` | RCBO (FI/LS) 2-polig |
+| `Q4SFI`/`Q2SFI` | RCD 4-/2-polig |
+| `Q3HSLTS` | Sicherungslasttrenner (NH/D0) |
+| `F3HSE` | Sicherungselement |
+| `Q4HLASD` | Hauptschalter/Lastschalter |
+| `F1USPA` | Überspannungsableiter |
+| `X…` | Klemmen |
+| `ZIELPOS` | Zielbeschriftung |
+
+## PDF-Exporte aus StriePlan (Fallback-Import)
+
+StriePlan-PDFs haben eine Textebene. Auf jeder Stromlaufplan-Seite liegt rechts ein Schriftfeld mit den Spalten
+„qmm | Symb | Str.-Nr. | Zielbezeichnung“. BMK, Bemessungswerte und Querschnitt stehen in derselben Spalte bzw. auf
+derselben Höhe wie der Stromkreis. Der PDF-Adapter liest die Wörter mit Koordinaten (PyMuPDF), dreht sie in die
+Leserichtung des Plans und ordnet sie den Stromkreisen zu. OCR ist nur für Scans und Fotos nötig.
+
+## Datenschutz
+
+Das Repository ist öffentlich. Echte Beispieldateien von Kunden werden **nicht** eingecheckt. Tests verwenden
+synthetische bzw. anonymisierte Testdateien.

@@ -1,0 +1,272 @@
+# LegendenHelper
+
+Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Legenden und Messprotokolle**
+(angelehnt an DIN VDE 0100-600 / ZVEH). Mandantenfähig, responsiv (PC, Tablet, Handy) und als PWA installierbar.
+
+> **Stand:** Meilenstein 1 (Grundgerüst, Sicherheit, Mandanten und Rollen). Den Umfang der weiteren Meilensteine
+> beschreibt [docs/ROADMAP.md](docs/ROADMAP.md).
+
+---
+
+## Inhalt
+
+1. [Architektur](#architektur)
+2. [Installation auf Unraid](#installation-auf-unraid)
+3. [Nginx Proxy Manager einrichten](#nginx-proxy-manager-einrichten)
+4. [Erster Login](#erster-login)
+5. [Update](#update)
+6. [Backup und Wiederherstellung](#backup-und-wiederherstellung)
+7. [Rollen und Berechtigungen](#rollen-und-berechtigungen)
+8. [Sicherheit](#sicherheit)
+9. [Entwicklung und Tests](#entwicklung-und-tests)
+
+---
+
+## Architektur
+
+| Teil | Technik |
+|---|---|
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
+| Frontend | React 18 + TypeScript (Vite), TanStack Query, PWA (Workbox) |
+| Datenbank | PostgreSQL 16 (eigener Container) |
+| Auslieferung | **ein** App-Container (API unter `/api`, Frontend unter `/`) + DB-Container |
+
+**Warum PostgreSQL und nicht SQLite?**
+
+- **Viele gleichzeitige Schreibzugriffe:** Autosave, mehrere Monteure gleichzeitig und später die Offline-Synchronisierung schreiben parallel.
+- **Mandantentrennung direkt in der Datenbank:** Row-Level-Security sorgt dafür, dass jede Abfrage nur Daten der eigenen Firma sieht. Das wirkt auch, wenn im Programmcode ein Filter vergessen wurde.
+- **JSONB** für den Änderungsverlauf und für Import-Rohdaten.
+- **Backups im laufenden Betrieb** mit `pg_dump`.
+
+```
+backend/
+  app/
+    api/          REST-Endpunkte (auth, companies, projects …)
+    core/         Sicherheit, Berechtigungen, Middleware, Rate-Limit
+    models/       Datenmodell
+    services/     Audit-Log, Mail, Bootstrap/Seed
+  alembic/        Datenbank-Migrationen (inkl. RLS-Policies)
+  tests/          pytest (Berechtigungen, Mandantentrennung, Auth)
+frontend/         React-App (wird beim Docker-Build nach backend/static gebaut)
+docker/           Entrypoint
+docker-compose.yml, Dockerfile, .env.example
+```
+
+---
+
+## Installation auf Unraid
+
+Voraussetzung: Docker ist auf Unraid aktiv. Für `docker compose` gibt es zwei Wege:
+- das Plugin **„Docker Compose Manager“** aus den Community Applications, oder
+- die Konsole des Unraid-Servers (`docker compose` ist ab Unraid 6.12 enthalten).
+
+### 1. Dateien auf den Server bringen
+
+```bash
+mkdir -p /mnt/user/appdata/legendenhelper
+cd /mnt/user/appdata/legendenhelper
+git clone https://github.com/jndmnk/legendenhelper.git app
+cd app
+```
+
+> Ohne Git: das Repository als ZIP herunterladen und nach `/mnt/user/appdata/legendenhelper/app` entpacken.
+
+### 2. Konfiguration anlegen
+
+```bash
+cp .env.example .env
+nano .env
+```
+
+Mindestens diese Werte setzen:
+
+| Variable | Bedeutung |
+|---|---|
+| `SECRET_KEY` | langer Zufallswert, z. B. `openssl rand -hex 32`. **Danach nicht mehr ändern** (sonst sind Sitzungen und 2FA ungültig). |
+| `POSTGRES_PASSWORD` | Datenbank-Passwort |
+| `PUBLIC_BASE_URL` | spätere öffentliche Adresse, z. B. `https://legenden.meinefirma.de` |
+| `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` | Zugang des ersten Superadmins |
+| `APP_PORT` | HTTP-Port der App (Standard `8080`) |
+| `PUID` / `PGID` | Benutzer/Gruppe für die Dateien in `data/` (Unraid-Standard `99`/`100` = nobody:users) |
+
+Persistente Daten liegen unter `APPDATA_DIR` (Standard `/mnt/user/appdata/legendenhelper`):
+
+```
+/mnt/user/appdata/legendenhelper/
+  postgres/      Datenbank
+  data/uploads/  Originaldateien (Verteilerpläne, Strieplan-Dateien) – versioniert
+  data/templates/ Logos und Vorlagen
+```
+
+### 3. Starten
+
+```bash
+docker compose up -d --build
+docker compose logs -f app      # Start verfolgen (Strg+C beendet nur die Anzeige)
+```
+
+Beim Start werden automatisch die Datenbank-Migrationen ausgeführt und, beim ersten Mal, der Superadmin angelegt.
+Die App ist danach im LAN unter `http://<unraid-ip>:8080` erreichbar.
+
+> **Nur im LAN testen ohne HTTPS?** Dann vorübergehend `COOKIE_SECURE=false` setzen, sonst funktioniert der Login über
+> `http://` nicht. Hinter NPM mit SSL immer `COOKIE_SECURE=true`.
+
+---
+
+## Nginx Proxy Manager einrichten
+
+Die App spricht selbst nur HTTP. SSL übernimmt der Nginx Proxy Manager (NPM).
+
+1. In NPM: **Hosts → Proxy Hosts → Add Proxy Host**
+   - **Domain Names:** `legenden.meinefirma.de`
+   - **Scheme:** `http`
+   - **Forward Hostname / IP:** IP des Unraid-Servers (oder Containername, wenn NPM im selben Docker-Netz läuft)
+   - **Forward Port:** `8080` (bzw. `APP_PORT`)
+   - **Block Common Exploits:** an
+   - **Websockets Support:** an (für spätere Live-Funktionen)
+2. Tab **SSL:** Let's-Encrypt-Zertifikat anfordern, **Force SSL** und **HTTP/2** aktivieren, HSTS nach Wunsch.
+3. Tab **Advanced**, unter *Custom Nginx Configuration*:
+
+   ```nginx
+   # Upload-Größe: mindestens so groß wie MAX_UPLOAD_MB in der .env
+   client_max_body_size 50M;
+   proxy_read_timeout 300s;   # Import/PDF-Erzeugung kann etwas dauern
+   proxy_send_timeout 300s;
+   ```
+
+NPM setzt `X-Forwarded-For` und `X-Forwarded-Proto` von sich aus. Die App wertet diese Header aus. Dadurch stehen im
+Audit-Log und beim Login-Rate-Limit die echten Client-IPs, und die Cookies werden als `Secure` gesetzt.
+Steht der App-Port **nicht** offen im Internet, ist `FORWARDED_ALLOW_IPS=*` in Ordnung. Sonst dort die IP des
+NPM-Containers eintragen.
+
+---
+
+## Erster Login
+
+1. `https://legenden.meinefirma.de` öffnen.
+2. Mit `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` anmelden. Das ist der **Superadmin** für die gesamte Instanz.
+3. Unter **Mein Konto** sofort das Passwort ändern und am besten **2FA** aktivieren.
+4. Eine Firma anlegen. Dabei wird gleich ihr Firmen-Admin angelegt; die Oberfläche dafür kommt mit Meilenstein 2.
+   Bis dahin geht es über die API (`POST /api/companies`). Ist kein SMTP eingerichtet, gibt die App einen Link aus,
+   über den der Firmen-Admin sein Passwort setzt.
+
+**Demo-Daten:** Mit `SEED_DEMO=true` wird beim Start die Firma „Demo Elektro GmbH“ mit einem Projekt und einer UV angelegt.
+Das Passwort aller Demo-Nutzer ist `Demo-Passwort1`:
+
+| E-Mail | Rolle |
+|---|---|
+| `admin@demo.local` | Firmen-Admin |
+| `leitung@demo.local` | Projektleiter |
+| `monteur@demo.local` | Monteur/Prüfer |
+| `leser@demo.local` | Leser |
+
+> Für den Produktivbetrieb `SEED_DEMO=false` lassen oder die Demo-Firma später deaktivieren.
+
+---
+
+## Update
+
+```bash
+cd /mnt/user/appdata/legendenhelper/app
+docker compose exec db pg_dump -U legendenhelper -Fc legendenhelper > ../backup-vor-update.dump   # Sicherheit zuerst
+git pull
+docker compose up -d --build
+docker compose logs -f app
+```
+
+Datenbank-Migrationen laufen beim Containerstart automatisch. Der Ordner `data/` und die Datenbank bleiben erhalten.
+
+---
+
+## Backup und Wiederherstellung
+
+### Datenbank sichern
+
+```bash
+cd /mnt/user/appdata/legendenhelper/app
+docker compose exec -T db pg_dump -U legendenhelper -Fc legendenhelper \
+  > /mnt/user/backups/legendenhelper-$(date +%F).dump
+```
+
+Zusätzlich den Ordner `/mnt/user/appdata/legendenhelper/data` sichern; dort liegen Uploads, Logos und Vorlagen.
+Das kann z. B. das Unraid-Plugin **„Appdata Backup“** übernehmen. Für einen konsistenten Stand der Datenbank ist der
+`pg_dump` oben aber die sichere Variante.
+
+**Automatisch (Unraid „User Scripts“-Plugin)**, z. B. täglich:
+
+```bash
+#!/bin/bash
+cd /mnt/user/appdata/legendenhelper/app
+docker compose exec -T db pg_dump -U legendenhelper -Fc legendenhelper \
+  > /mnt/user/backups/legendenhelper-$(date +%F).dump
+find /mnt/user/backups -name 'legendenhelper-*.dump' -mtime +30 -delete
+```
+
+### Wiederherstellen
+
+```bash
+docker compose stop app
+docker compose exec -T db dropdb -U legendenhelper legendenhelper
+docker compose exec -T db createdb -U legendenhelper legendenhelper
+docker compose exec -T db pg_restore -U legendenhelper -d legendenhelper < /mnt/user/backups/legendenhelper-2026-12-08.dump
+docker compose start app
+```
+
+Den Export und Import einzelner Firmen bzw. Projekte direkt in der App bringt Meilenstein 8.
+
+---
+
+## Rollen und Berechtigungen
+
+| Rolle | Darf |
+|---|---|
+| **Superadmin** | alles, in allen Firmen; Firmen anlegen und deaktivieren |
+| **Firmen-Admin** | Nutzer verwalten, Firmendaten und Vorlagen pflegen, Audit-Log einsehen, alle Projekte der Firma inkl. Löschen |
+| **Projektleiter** | Projekte anlegen; alle Projekte der Firma bearbeiten, UVs anlegen, Nutzer zuweisen |
+| **Monteur/Prüfer** | nur zugewiesene Projekte: Legende bearbeiten, importieren, messen, unterschreiben |
+| **Leser** | nur zugewiesene Projekte: ansehen und PDFs herunterladen |
+
+Rollen lassen sich auch **pro Projekt** vergeben, z. B. ein Leser, der in einem Projekt Monteur ist.
+Es gilt immer die höhere der beiden Rollen.
+
+---
+
+## Sicherheit
+
+- **Passwörter:** argon2id-Hash, Mindestanforderungen an die Passwortstärke.
+- **Sitzungen:** serverseitig gespeichert. Das Cookie ist `HttpOnly`, `Secure` und `SameSite=Lax`; in der Datenbank steht nur ein HMAC des Tokens.
+- **2FA (TOTP):** optional pro Nutzer. Das Geheimnis ist verschlüsselt gespeichert.
+- **CSRF-Schutz:** Double-Submit-Cookie (`X-CSRF-Token`), zusammen mit `SameSite`-Cookies.
+- **Rate-Limiting:** bei Login, 2FA und Passwort-Reset, getrennt nach IP und E-Mail.
+- **Passwort-Reset:** Einmal-Link, 2 Stunden gültig. Danach werden alle Sitzungen beendet. Die Antwort verrät nicht, ob ein Konto existiert.
+- **Mandantentrennung doppelt:** Berechtigungsprüfung in der App plus PostgreSQL Row-Level-Security (`FORCE`).
+- **Uploads:** Begrenzung der Request-Größe (`MAX_UPLOAD_MB`); die Prüfung des Dateityps kommt mit dem Import-Modul.
+- **Header:** strenge Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff` und weitere.
+- **Audit-Log:** Logins, Fehlversuche, Rechteänderungen, Änderungen an Projekten und UVs.
+
+---
+
+## Entwicklung und Tests
+
+```bash
+# Backend
+cd backend
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+export DATABASE_URL=postgresql+psycopg://USER:PASS@localhost:5432/legendenhelper
+export SECRET_KEY=dev COOKIE_SECURE=false ENVIRONMENT=development SEED_DEMO=true \
+       INITIAL_ADMIN_EMAIL=super@example.de INITIAL_ADMIN_PASSWORD=Super-Passwort1 DATA_DIR=./data
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --reload --port 8080     # API-Doku: http://localhost:8080/api/docs
+
+# Frontend (zweites Terminal, mit Proxy auf :8080)
+cd frontend && npm install && npm run dev               # http://localhost:5173
+```
+
+**Tests** brauchen wegen RLS eine echte PostgreSQL-Datenbank. Der Datenbank-Nutzer muss Superuser sein, wie im
+offiziellen Container:
+
+```bash
+docker run -d --name lh-testdb -e POSTGRES_USER=lh -e POSTGRES_PASSWORD=lh -e POSTGRES_DB=lh_test -p 5433:5432 postgres:16-alpine
+cd backend
+TEST_DATABASE_URL=postgresql+psycopg://lh:lh@localhost:5433/lh_test .venv/bin/pytest
+```

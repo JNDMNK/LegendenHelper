@@ -1,0 +1,219 @@
+"""SQLAlchemy-Modelle.
+
+Mandantenfähige Tabellen tragen eine ``company_id`` und werden per RLS geschützt.
+"""
+from __future__ import annotations
+
+import enum
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from ..db import Base
+
+JsonType = JSON().with_variant(JSONB(), "postgresql")
+
+
+def _uuid() -> uuid.UUID:
+    return uuid.uuid4()
+
+
+class CompanyRole(str, enum.Enum):
+    admin = "admin"
+    projektleiter = "projektleiter"
+    monteur = "monteur"
+    leser = "leser"
+
+
+class ProjectRole(str, enum.Enum):
+    projektleiter = "projektleiter"
+    monteur = "monteur"
+    leser = "leser"
+
+
+class ProjectStatus(str, enum.Enum):
+    angebot = "angebot"
+    in_arbeit = "in_arbeit"
+    abgeschlossen = "abgeschlossen"
+    archiviert = "archiviert"
+
+
+class NetForm(str, enum.Enum):
+    TN_C = "TN-C"
+    TN_S = "TN-S"
+    TN_C_S = "TN-C-S"
+    TT = "TT"
+    IT = "IT"
+
+
+def _enum(e: type[enum.Enum], name: str) -> Enum:
+    return Enum(e, name=name, values_callable=lambda x: [m.value for m in x], native_enum=False, length=20)
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Company(TimestampMixin, Base):
+    __tablename__ = "companies"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200))
+    street: Mapped[str] = mapped_column(String(200), default="")
+    zip_code: Mapped[str] = mapped_column(String(20), default="")
+    city: Mapped[str] = mapped_column(String(100), default="")
+    phone: Mapped[str] = mapped_column(String(50), default="")
+    fax: Mapped[str] = mapped_column(String(50), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    website: Mapped[str] = mapped_column(String(200), default="")
+    logo_path: Mapped[str | None] = mapped_column(String(300))
+    # Einstellungen (Grenzwerte, Leitungs-Vorbelegung, KI usw.) – Schema in services/settings.py
+    settings: Mapped[dict] = mapped_column(JsonType, default=dict)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    users: Mapped[list[User]] = relationship(back_populates="company")
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    # NULL nur beim Superadmin
+    company_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    password_hash: Mapped[str] = mapped_column(String(300))
+    is_superadmin: Mapped[bool] = mapped_column(Boolean, default=False)
+    role: Mapped[CompanyRole] = mapped_column(_enum(CompanyRole, "company_role"), default=CompanyRole.leser)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    totp_secret_enc: Mapped[str | None] = mapped_column(String(500))
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    company: Mapped[Company | None] = relationship(back_populates="users")
+
+
+class AuthSession(Base):
+    """Serverseitige Login-Session. Im Cookie steht nur ein Zufallstoken, gespeichert wird dessen Hash."""
+
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    mfa_pending: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    user_agent: Mapped[str] = mapped_column(String(300), default="")
+
+    user: Mapped[User] = relationship()
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Project(TimestampMixin, Base):
+    __tablename__ = "projects"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    number: Mapped[str] = mapped_column(String(50), default="")
+    customer: Mapped[str] = mapped_column(String(200), default="")
+    customer_street: Mapped[str] = mapped_column(String(200), default="")
+    customer_zip: Mapped[str] = mapped_column(String(20), default="")
+    customer_city: Mapped[str] = mapped_column(String(100), default="")
+    street: Mapped[str] = mapped_column(String(200), default="")
+    zip_code: Mapped[str] = mapped_column(String(20), default="")
+    city: Mapped[str] = mapped_column(String(100), default="")
+    status: Mapped[ProjectStatus] = mapped_column(_enum(ProjectStatus, "project_status"), default=ProjectStatus.in_arbeit)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    members: Mapped[list[ProjectMember]] = relationship(back_populates="project", cascade="all, delete-orphan")
+    distributions: Mapped[list[Distribution]] = relationship(
+        back_populates="project", cascade="all, delete-orphan", order_by="Distribution.name"
+    )
+
+
+class ProjectMember(Base):
+    __tablename__ = "project_members"
+    __table_args__ = (UniqueConstraint("project_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[ProjectRole] = mapped_column(_enum(ProjectRole, "project_role"))
+
+    project: Mapped[Project] = relationship(back_populates="members")
+    user: Mapped[User] = relationship()
+
+
+class Distribution(TimestampMixin, Base):
+    """Unterverteilung (UV) bzw. Hauptverteilung."""
+
+    __tablename__ = "distributions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100))  # z. B. „UV-EG-01“
+    location: Mapped[str] = mapped_column(String(200), default="")  # Standort
+    room: Mapped[str] = mapped_column(String(200), default="")
+    feed: Mapped[str] = mapped_column(String(200), default="")  # Einspeisung
+    net_form: Mapped[NetForm] = mapped_column(_enum(NetForm, "net_form"), default=NetForm.TN_S)
+    meter_number: Mapped[str] = mapped_column(String(100), default="")
+    meter_reading: Mapped[str] = mapped_column(String(100), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    # Herkunft beim Strieplan-Import (für erneuten Import / Diff)
+    source_key: Mapped[str | None] = mapped_column(String(200))
+
+    project: Mapped[Project] = relationship(back_populates="distributions")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    company_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    user_email: Mapped[str] = mapped_column(String(254), default="")
+    action: Mapped[str] = mapped_column(String(100), index=True)
+    entity_type: Mapped[str] = mapped_column(String(50), default="")
+    entity_id: Mapped[str] = mapped_column(String(64), default="")
+    details: Mapped[dict] = mapped_column(JsonType, default=dict)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+# Tabellen mit company_id, die per RLS geschützt werden
+TENANT_TABLES = ["projects", "project_members", "distributions"]
