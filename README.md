@@ -18,7 +18,8 @@ Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Lege
 6. [Backup und Wiederherstellung](#backup-und-wiederherstellung)
 7. [Rollen und Berechtigungen](#rollen-und-berechtigungen)
 8. [Sicherheit](#sicherheit)
-9. [Entwicklung und Tests](#entwicklung-und-tests)
+9. [Build-Pipeline (GitHub Actions)](#build-pipeline-github-actions)
+10. [Entwicklung und Tests](#entwicklung-und-tests)
 
 ---
 
@@ -62,14 +63,18 @@ Voraussetzung: Docker ist auf Unraid aktiv. Für `docker compose` gibt es zwei W
 
 ### 1. Dateien auf den Server bringen
 
+Das Docker-Image wird automatisch von **GitHub Actions** gebaut und in der GitHub Container Registry veröffentlicht
+(`ghcr.io/jndmnk/legendenhelper`). Auf dem Server brauchst du nur `docker-compose.yml` und `.env.example`:
+
 ```bash
-mkdir -p /mnt/user/appdata/legendenhelper
-cd /mnt/user/appdata/legendenhelper
-git clone https://github.com/jndmnk/legendenhelper.git app
-cd app
+mkdir -p /mnt/user/appdata/legendenhelper/app
+cd /mnt/user/appdata/legendenhelper/app
+wget https://raw.githubusercontent.com/JNDMNK/LegendenHelper/main/docker-compose.yml
+wget https://raw.githubusercontent.com/JNDMNK/LegendenHelper/main/.env.example
 ```
 
-> Ohne Git: das Repository als ZIP herunterladen und nach `/mnt/user/appdata/legendenhelper/app` entpacken.
+> Alternativ das ganze Repository klonen (`git clone https://github.com/JNDMNK/LegendenHelper.git app`). Dann kannst
+> du mit `docker compose up -d --build` auch selbst bauen.
 
 ### 2. Konfiguration anlegen
 
@@ -101,7 +106,8 @@ Persistente Daten liegen unter `APPDATA_DIR` (Standard `/mnt/user/appdata/legend
 ### 3. Starten
 
 ```bash
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker compose logs -f app      # Start verfolgen (Strg+C beendet nur die Anzeige)
 ```
 
@@ -166,13 +172,19 @@ Das Passwort aller Demo-Nutzer ist `Demo-Passwort1`:
 
 ## Update
 
+Jeder Push auf `main` erzeugt ein neues Image `:latest`. Ein Git-Tag `v1.2.3` erzeugt zusätzlich die Tags
+`:1.2.3` und `:1.2`.
+
 ```bash
 cd /mnt/user/appdata/legendenhelper/app
-docker compose exec db pg_dump -U legendenhelper -Fc legendenhelper > ../backup-vor-update.dump   # Sicherheit zuerst
-git pull
-docker compose up -d --build
+docker compose exec -T db pg_dump -U legendenhelper -Fc legendenhelper > ../backup-vor-update.dump   # Sicherheit zuerst
+docker compose pull
+docker compose up -d
 docker compose logs -f app
 ```
+
+Einen festen Stand bekommst du, wenn du in der `.env` `APP_IMAGE` auf eine Version setzt, z. B.
+`APP_IMAGE=ghcr.io/jndmnk/legendenhelper:1.2.3`. Unter **Docker → Check for Updates** zeigt Unraid neue Images an.
 
 Datenbank-Migrationen laufen beim Containerstart automatisch. Der Ordner `data/` und die Datenbank bleiben erhalten.
 
@@ -243,6 +255,28 @@ Es gilt immer die höhere der beiden Rollen.
 - **Uploads:** Begrenzung der Request-Größe (`MAX_UPLOAD_MB`); die Prüfung des Dateityps kommt mit dem Import-Modul.
 - **Header:** strenge Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff` und weitere.
 - **Audit-Log:** Logins, Fehlversuche, Rechteänderungen, Änderungen an Projekten und UVs.
+
+---
+
+## Build-Pipeline (GitHub Actions)
+
+`.github/workflows/ci.yml` läuft bei jedem Push und Pull-Request:
+
+1. **Backend-Tests** (pytest gegen PostgreSQL 16)
+2. **Frontend-Build** (TypeScript-Prüfung und Vite-Build)
+3. **Docker-Image** für `linux/amd64` und `linux/arm64`, veröffentlicht unter `ghcr.io/jndmnk/legendenhelper`.
+   Das passiert nur, wenn die Tests grün sind, und nicht bei Pull-Requests.
+
+| Tag | Wann |
+|---|---|
+| `latest` | Push auf `main` |
+| `<branch>` | Push auf einen Branch, z. B. `claude-elektro-unterverteilungen-app-si4wdp` |
+| `1.2.3`, `1.2` | Git-Tag `v1.2.3` |
+| `sha-abc1234` | jeder Build |
+
+> Neue Pakete auf ghcr.io sind zunächst **privat**. Einmalig auf GitHub unter **Packages → legendenhelper →
+> Package settings → Change visibility → Public** umstellen. Alternativ meldest du dich auf dem Server mit einem
+> Personal Access Token (Recht `read:packages`) an: `docker login ghcr.io -u <github-name>`.
 
 ---
 

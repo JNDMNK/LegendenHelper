@@ -1,11 +1,13 @@
 # LegendenHelper – Bereitstellung auf Unraid (oder jedem Docker-Host)
 # Start:   docker compose up -d
-# Update:  docker compose pull && docker compose up -d   (bzw. build, siehe README)
+# Update:  docker compose pull && docker compose up -d
+# Das Image wird von GitHub Actions gebaut (ghcr.io). Selbst bauen: docker compose up -d --build
 
 services:
   app:
+    image: ${APP_IMAGE:-ghcr.io/jndmnk/legendenhelper:latest}
     build: .
-    image: legendenhelper:latest
+    pull_policy: missing
     container_name: legendenhelper
     restart: unless-stopped
     init: true
