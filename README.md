@@ -70,8 +70,8 @@ Das Docker-Image wird automatisch von **GitHub Actions** gebaut und in der GitHu
 ```bash
 mkdir -p /mnt/user/appdata/legendenhelper/app
 cd /mnt/user/appdata/legendenhelper/app
-wget https://raw.githubusercontent.com/JNDMNK/LegendenHelper/main/docker-compose.yml
-wget https://raw.githubusercontent.com/JNDMNK/LegendenHelper/main/.env.example
+wget https://raw.githubusercontent.com/JNDMNK/LegendenHelper/claude/elektro-unterverteilungen-app-si4wdp/docker-compose.yml
+wget https://raw.githubusercontent.com/JNDMNK/LegendenHelper/claude/elektro-unterverteilungen-app-si4wdp/.env.example
 ```
 
 > Alternativ das ganze Repository klonen (`git clone https://github.com/JNDMNK/LegendenHelper.git app`). Dann kannst
@@ -92,7 +92,8 @@ Mindestens diese Werte setzen:
 | `POSTGRES_PASSWORD` | Datenbank-Passwort |
 | `PUBLIC_BASE_URL` | spätere öffentliche Adresse, z. B. `https://legenden.meinefirma.de` |
 | `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` | Zugang des ersten Superadmins |
-| `APP_PORT` | HTTP-Port der App (Standard `8080`) |
+| `APP_PORT` | HTTP-Port der App (Standard `8083`) |
+| `APP_MEM_LIMIT` | RAM-Grenze des App-Containers (Standard `1g`) |
 | `PUID` / `PGID` | Benutzer/Gruppe für die Dateien in `data/` (Unraid-Standard `99`/`100` = nobody:users) |
 
 Persistente Daten liegen unter `APPDATA_DIR` (Standard `/mnt/user/appdata/legendenhelper`):
@@ -113,7 +114,7 @@ docker compose logs -f app      # Start verfolgen (Strg+C beendet nur die Anzeig
 ```
 
 Beim Start werden automatisch die Datenbank-Migrationen ausgeführt und, beim ersten Mal, der Superadmin angelegt.
-Die App ist danach im LAN unter `http://<unraid-ip>:8080` erreichbar.
+Die App ist danach im LAN unter `http://<unraid-ip>:8083` erreichbar.
 
 > **Nur im LAN testen ohne HTTPS?** Dann vorübergehend `COOKIE_SECURE=false` setzen, sonst funktioniert der Login über
 > `http://` nicht. Hinter NPM mit SSL immer `COOKIE_SECURE=true`.
@@ -128,7 +129,7 @@ Die App spricht selbst nur HTTP. SSL übernimmt der Nginx Proxy Manager (NPM).
    - **Domain Names:** `legenden.meinefirma.de`
    - **Scheme:** `http`
    - **Forward Hostname / IP:** IP des Unraid-Servers (oder Containername, wenn NPM im selben Docker-Netz läuft)
-   - **Forward Port:** `8080` (bzw. `APP_PORT`)
+   - **Forward Port:** `8083` (bzw. `APP_PORT`)
    - **Block Common Exploits:** an
    - **Websockets Support:** an (für spätere Live-Funktionen)
 2. Tab **SSL:** Let's-Encrypt-Zertifikat anfordern, **Force SSL** und **HTTP/2** aktivieren, HSTS nach Wunsch.

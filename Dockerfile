@@ -14,7 +14,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DATA_DIR=/data \
     PUID=99 \
     PGID=100 \
-    APP_PORT=8080
+    APP_PORT=8083 \
+    MALLOC_ARENA_MAX=2
 
 WORKDIR /app
 # Texterkennung (OCR) für gescannte Pläne und Fotos
@@ -30,8 +31,8 @@ COPY docker/entrypoint.sh /entrypoint.sh
 # Läuft als root an, setzt Rechte auf /data und wechselt dann auf PUID:PGID (Unraid: 99:100)
 RUN chmod +x /entrypoint.sh && mkdir -p /data && chmod -R a+rX /app
 
-EXPOSE 8080
+EXPOSE 8083
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/health' % os.environ.get('APP_PORT','8080'), timeout=4)" || exit 1
+  CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/health' % os.environ.get('APP_PORT','8083'), timeout=4)" || exit 1
 ENTRYPOINT ["/entrypoint.sh"]
