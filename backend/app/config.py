@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "LegendenHelper"
+    # wird beim Image-Bau gesetzt (APP_VERSION, z. B. 0.8.3); lokal „dev“
+    app_version: str = "dev"
     environment: str = Field("production", description="production | development | test")
 
     # Datenbank (SQLAlchemy-URL, psycopg3)

@@ -196,8 +196,11 @@ Das Passwort aller Demo-Nutzer ist `Demo-Passwort1`:
 
 ## Update
 
-Jeder Push auf `main` erzeugt ein neues Image `:latest`. Ein Git-Tag `v1.2.3` erzeugt zusätzlich die Tags
-`:1.2.3` und `:1.2`.
+Jeder Push auf den Standard-Branch erzeugt ein neues Image `:latest` mit einer **Versionsnummer** wie `0.8.3`.
+Die Nummer steht unten in der Seitenleiste der App und in `/api/health`.
+
+- `0.8` = Haupt- und Unterversion (steht in der Datei `VERSION`; wird bei größeren Neuerungen erhöht)
+- `.3` = Anzahl der Änderungen seit dem letzten Erhöhen (zählt automatisch hoch, beginnt bei `.0`)
 
 ```bash
 cd /mnt/user/appdata/legendenhelper/app
@@ -208,7 +211,8 @@ docker compose logs -f app
 ```
 
 Einen festen Stand bekommst du, wenn du in der `.env` `APP_IMAGE` auf eine Version setzt, z. B.
-`APP_IMAGE=ghcr.io/jndmnk/legendenhelper:1.2.3`. Unter **Docker → Check for Updates** zeigt Unraid neue Images an.
+`APP_IMAGE=ghcr.io/jndmnk/legendenhelper:0.8.3` (oder `:0.8` für alle Updates innerhalb von 0.8). In der
+Unraid-Vorlage entsprechend unter *Repository*. Unter **Docker → Check for Updates** zeigt Unraid neue Images an.
 
 Datenbank-Migrationen laufen beim Containerstart automatisch. Der Ordner `data/` und die Datenbank bleiben erhalten.
 
@@ -437,10 +441,10 @@ Es gilt immer die höhere der beiden Rollen.
 
 | Tag | Wann |
 |---|---|
-| `latest` | Push auf `main` |
-| `<branch>` | Push auf einen Branch, z. B. `claude-elektro-unterverteilungen-app-si4wdp` |
-| `1.2.3`, `1.2` | Git-Tag `v1.2.3` |
-| `sha-abc1234` | jeder Build |
+| `latest` | jeder Build des Standard-Branches |
+| `0.8.3` | genau diese Version |
+| `0.8` | jeweils neueste Version 0.8.x |
+| `1.2.3` | Git-Tag `v1.2.3` (feste Freigabe) |
 
 > Neue Pakete auf ghcr.io sind zunächst **privat**. Einmalig auf GitHub unter **Packages → legendenhelper →
 > Package settings → Change visibility → Public** umstellen. Alternativ meldest du dich auf dem Server mit einem

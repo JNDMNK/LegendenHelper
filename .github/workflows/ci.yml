@@ -72,6 +72,21 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # für die Versionsnummer (Commits seit der letzten Änderung von VERSION)
+      - name: Versionsnummer bestimmen
+        id: ver
+        run: |
+          base=$(tr -d ' \n' < VERSION)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            since=$(git log -1 --format=%H -- VERSION)
+            version="$base.$(git rev-list --count "$since"..HEAD)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "minor=$base" >> "$GITHUB_OUTPUT"
+          echo "Version: $version"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Image-Name (Kleinbuchstaben)
@@ -84,10 +99,10 @@ jobs:
           images: ${{ steps.img.outputs.name }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha,format=short
+            type=raw,value=${{ steps.ver.outputs.version }}
+            type=raw,value=${{ steps.ver.outputs.minor }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.ver.outputs.version }}
       - name: Anmeldung an ghcr.io
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
@@ -103,5 +118,7 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.ver.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

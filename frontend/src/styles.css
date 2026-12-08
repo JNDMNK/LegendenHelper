@@ -93,7 +93,11 @@ input:focus, select:focus, textarea:focus { outline: 3px solid rgba(31, 95, 168,
 .sidebar {
   width: 220px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 0.75rem 0;
+  /* bleibt beim Scrollen stehen; „Abmelden“ ist immer sichtbar */
+  position: sticky; top: var(--topbar); align-self: flex-start;
+  height: calc(100vh - var(--topbar)); height: calc(100dvh - var(--topbar)); overflow-y: auto;
 }
+.app-version { padding: 0.25rem 1.25rem 0.5rem; font-size: 0.75rem; color: var(--muted); }
 .sidebar a, .sidebar .link-btn {
   display: flex; align-items: center; min-height: 48px; padding: 0 1.25rem;
   color: var(--text); text-decoration: none; font-weight: 500;

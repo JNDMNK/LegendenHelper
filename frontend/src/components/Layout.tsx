@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { UpdateBanner } from "./UpdateBanner";
 import { OfflineSync } from "../offline/OfflineSync";
@@ -49,6 +50,7 @@ export default function Layout() {
           >
             Abmelden
           </button>
+          <AppVersion />
         </nav>
         <main className="content">
           <OfflineSync />
@@ -58,4 +60,15 @@ export default function Layout() {
       </div>
     </div>
   );
+}
+
+/** Versionsnummer des laufenden Servers (aus /api/health). */
+function AppVersion() {
+  const { data } = useQuery({
+    queryKey: ["version"],
+    queryFn: async () => ((await (await fetch("/api/health")).json()) as { version?: string }).version ?? "",
+    staleTime: 10 * 60 * 1000,
+  });
+  if (!data) return null;
+  return <div className="app-version">Version {data}</div>;
 }

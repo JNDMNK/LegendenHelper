@@ -8,7 +8,9 @@ RUN npm run build   # schreibt nach /build/backend/static
 
 # ---------- Stufe 2: Laufzeit ----------
 FROM python:3.12-slim-bookworm
-ENV PYTHONDONTWRITEBYTECODE=1 \
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION} \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     DATA_DIR=/data \

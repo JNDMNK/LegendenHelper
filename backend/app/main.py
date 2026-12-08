@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="LegendenHelper",
-    version="0.1.0",
+    version=get_settings().app_version,
     lifespan=lifespan,
     docs_url="/api/docs" if settings.is_dev else None,
     redoc_url=None,
@@ -59,7 +59,7 @@ def health() -> JSONResponse:
     try:
         with engine.connect() as c:
             c.execute(text("SELECT 1"))
-        return JSONResponse({"status": "ok"})
+        return JSONResponse({"status": "ok", "version": get_settings().app_version})
     except Exception:  # noqa: BLE001
         return JSONResponse({"status": "db_error"}, status_code=503)
 
