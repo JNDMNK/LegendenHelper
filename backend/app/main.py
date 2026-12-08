@@ -24,6 +24,9 @@ async def lifespan(app: FastAPI):
         from .services.bootstrap import bootstrap
 
         bootstrap()
+        from .services.analysis import recover_stale
+
+        recover_stale()
     yield
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -13,8 +13,19 @@ from sqlalchemy.orm import Session
 from ..core.permissions import Perm
 from ..db import get_db
 from ..importers import ImportError_, find_adapter
-from ..importers.base import CATEGORY_LABELS, DEFAULT_IMPORTED, DEFAULT_VISIBLE
-from ..models import Distribution, ImportApplication, ImportFile, User
+from ..importers.base import (
+    CATEGORY_LABELS,
+    DEFAULT_IMPORTED,
+    DEFAULT_VISIBLE,
+    DEVICE_TYPES,
+    IMPORT_FIELDS,
+    POLES,
+    RCD_TYPES,
+    ImportedRow,
+    unique_keys,
+)
+from ..models import Company, Distribution, ImportApplication, ImportFile, User
+from ..services import analysis
 from ..services import importing as svc
 from ..services.audit import audit
 from ..services.files import read_checked
@@ -42,22 +53,56 @@ class ApplyIn(BaseModel):
     boards: list[ApplyBoard] = Field(min_length=1)
 
 
+class AnalyzeIn(BaseModel):
+    method: str = Field("auto", pattern="^(auto|text|ocr|ai)$")
+
+
+class RowIn(BaseModel):
+    source_key: str = Field("", max_length=120)
+    rail: str = Field("Einspeisung", max_length=100)
+    category: str = "schutz"
+    bmk: str = Field("", max_length=50)
+    rcd_ref: str = Field("", max_length=50)
+    description: str = Field("", max_length=200)
+    device_type: str = "LS"
+    characteristic: str = Field("", max_length=20)
+    rated_current: str = Field("", max_length=20)
+    poles: str = ""
+    rcd_residual_ma: str = Field("", max_length=20)
+    rcd_type: str = ""
+    cable_cross_section: str = Field("", max_length=30)
+    raw: dict = {}
+
+
+class BoardEditIn(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=100)
+    rows: list[RowIn] = Field(max_length=2000)
+
+
+_RAW_KEYS = {"seite", "bbox", "kennung", "bemessung", "ziel", "str_nr", "quelle", "konfidenz", "bearbeitet"}
+
+
 # ---------------------------------------------------------------- Helfer
 def import_out(imp: ImportFile, dists: list[Distribution] | None = None) -> dict:
     boards = []
     for b in imp.meta.get("boards", []):
         match = None
         if dists is not None:
-            key = f"{imp.kind}:{b['key']}"
+            key = f"{svc.source_family(imp.kind)}:{b['key']}"
             match = next((d for d in dists if d.source_key == key), None) or next(
                 (d for d in dists if d.name.strip().lower() == b["name"].strip().lower()), None)
         boards.append({**b, "distribution_id": str(match.id) if match else None,
                        "distribution_name": match.name if match else None})
+    m = imp.meta or {}
     return {
-        "id": str(imp.id), "project_id": str(imp.project_id), "kind": imp.kind, "filename": imp.filename,
+        "id": str(imp.id), "project_id": str(imp.project_id), "kind": imp.kind,
+        "kind_label": svc.KIND_LABELS.get(imp.kind, imp.kind), "filename": imp.filename,
         "size": imp.size, "sha256": imp.sha256, "uploaded_by": imp.uploaded_by_email,
         "created_at": imp.created_at.isoformat() if imp.created_at else None,
-        "project": imp.meta.get("project", {}), "warnings": imp.meta.get("warnings", []), "boards": boards,
+        "project": m.get("project", {}), "warnings": m.get("warnings", []), "boards": boards,
+        "status": m.get("status", "ready"), "error": m.get("error", ""), "progress": m.get("progress", ""),
+        "file_type": m.get("file_type", "zip"), "pages": m.get("pages", 0), "method": m.get("method", ""),
+        "edited": bool(m.get("edited")), "document": imp.kind in svc.DOCUMENT_KINDS,
     }
 
 
@@ -72,6 +117,14 @@ def _project_dists(db: Session, project_id: uuid.UUID) -> list[Distribution]:
     return list(db.scalars(select(Distribution).where(Distribution.project_id == project_id).order_by(Distribution.name)))
 
 
+def _require_ready(imp: ImportFile) -> None:
+    st = (imp.meta or {}).get("status", "ready")
+    if st == "processing":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Die Auswertung läuft noch.")
+    if st == "error":
+        raise HTTPException(status.HTTP_409_CONFLICT, (imp.meta or {}).get("error") or "Die Auswertung ist fehlgeschlagen.")
+
+
 def _parse(imp: ImportFile):
     try:
         return svc.load_result(imp)
@@ -81,11 +134,15 @@ def _parse(imp: ImportFile):
 
 # ---------------------------------------------------------------- Endpunkte
 @router.get("/import/options")
-def import_options() -> dict:
+def import_options(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    company = db.get(Company, user.company_id) if user.company_id else None
+    avail = analysis.available_methods(company)
     return {
         "categories": [{"key": k, "label": v} for k, v in CATEGORY_LABELS.items()],
         "default_import": sorted(DEFAULT_IMPORTED),
         "default_visible": sorted(DEFAULT_VISIBLE),
+        "methods": [{"key": k, "label": v, "available": avail[k]} for k, v in analysis.METHODS.items()],
+        "device_types": DEVICE_TYPES, "poles": POLES, "rcd_types": RCD_TYPES,
     }
 
 
@@ -93,11 +150,18 @@ def import_options() -> dict:
 async def upload_import(
     request: Request,
     file: UploadFile = File(...),
+    method: str = Form("auto", pattern="^(auto|text|ocr|ai)$"),
     acc: ProjectAccess = Depends(project_access),
     db: Session = Depends(get_db),
 ) -> dict:
+    """StriePlan-Projekte werden sofort gelesen; PDFs und Fotos im Hintergrund ausgewertet."""
     acc.require(Perm.IMPORT_RUN)
-    up = await read_checked(file, {"zip"})
+    up = await read_checked(file, {"zip", "pdf", "png", "jpeg"})
+    p = acc.project
+    sha = svc.hashlib.sha256(up.data).hexdigest()
+    existing = db.scalar(select(ImportFile).where(ImportFile.project_id == p.id, ImportFile.sha256 == sha))
+    if up.kind != "zip":
+        return _upload_document(request, up, method, acc, db, existing)
     try:
         adapter = find_adapter(up.filename, up.data)
         result = adapter.parse(up.data)
@@ -106,16 +170,8 @@ async def upload_import(
     except Exception:  # unerwartete Struktur: verständlich melden, nicht 500
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                             "Die Datei konnte nicht gelesen werden. Ist es ein StriePlan-Projekt (.e-design)?")
-    meta = {
-        "project": result.project,
-        "warnings": result.warnings,
-        "boards": [{"key": b.key, "name": b.name, "rows": len(b.rows),
-                    "visible_rows": sum(1 for r in b.rows if r.category in DEFAULT_VISIBLE),
-                    "rails": b.rails, "warnings": b.warnings, "meta": b.meta} for b in result.boards],
-    }
-    p = acc.project
-    sha = svc.hashlib.sha256(up.data).hexdigest()
-    existing = db.scalar(select(ImportFile).where(ImportFile.project_id == p.id, ImportFile.sha256 == sha))
+    meta = {"project": result.project, "warnings": result.warnings, "boards": svc.board_summaries(result),
+            "file_type": "zip", "status": "ready"}
     if existing:  # gleiche Datei schon vorhanden: keine zweite Kopie ablegen
         return import_out(existing, _project_dists(db, p.id)) | {"duplicate": True}
     stored, sha = svc.store_file(p.company_id, up.data, Path(up.filename).suffix.lower()[:20])
@@ -128,6 +184,52 @@ async def upload_import(
           details={"filename": up.filename, "kind": adapter.kind, "boards": len(result.boards)}, ip=client_ip(request))
     db.commit()
     return import_out(imp, _project_dists(db, p.id))
+
+
+def _upload_document(request: Request, up, method: str, acc: ProjectAccess, db: Session,
+                     existing: ImportFile | None) -> dict:
+    p = acc.project
+    company = db.get(Company, p.company_id)
+    if method == "ai" and not analysis.ai_ready(company):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Die KI-Auswertung ist nicht eingeschaltet (Firmeneinstellungen → Import & KI).")
+    if existing:
+        return import_out(existing, _project_dists(db, p.id)) | {"duplicate": True}
+    from ..importers import document as doc
+
+    try:
+        pages = doc.pdf_page_count(up.data) if up.kind == "pdf" else _check_image(up.data)
+    except ImportError_ as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
+    if pages < 1:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Das PDF enthält keine Seiten.")
+    stored, sha = svc.store_file(p.company_id, up.data, "." + ("jpg" if up.kind == "jpeg" else up.kind))
+    imp = ImportFile(company_id=p.company_id, project_id=p.id, kind="document", filename=up.filename,
+                     stored_name=stored, size=len(up.data), sha256=sha, uploaded_by_id=acc.user.id,
+                     uploaded_by_email=acc.user.email,
+                     meta={"file_type": up.kind, "status": "processing", "method": method, "pages": pages,
+                           "progress": "Auswertung startet …", "boards": []})
+    db.add(imp)
+    db.flush()
+    audit(db, "import.uploaded", user=acc.user, company_id=p.company_id, entity_type="import", entity_id=imp.id,
+          details={"filename": up.filename, "kind": up.kind, "method": method, "pages": pages}, ip=client_ip(request))
+    db.commit()
+    analysis.submit(imp.id, p.company_id, method)
+    db.refresh(imp)
+    return import_out(imp, _project_dists(db, p.id))
+
+
+def _check_image(data: bytes) -> int:
+    import io
+
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.verify()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
+        raise ImportError_("Das Bild ist beschädigt oder zu groß.") from e
+    return 1
 
 
 @router.get("/projects/{project_id}/imports")
@@ -156,10 +258,92 @@ def download_import(import_id: uuid.UUID, user: User = Depends(current_user), db
     return FileResponse(path, filename=imp.filename, media_type="application/octet-stream")
 
 
+@router.post("/imports/{import_id}/analyze")
+def reanalyze(import_id: uuid.UUID, data: AnalyzeIn, request: Request, user: User = Depends(current_user),
+              db: Session = Depends(get_db)) -> dict:
+    """PDF/Foto (erneut) auswerten, z. B. mit OCR oder KI statt der Textebene. Korrekturen gehen verloren."""
+    imp, acc = _load_import(db, user, import_id)
+    acc.require(Perm.IMPORT_RUN)
+    if imp.kind not in svc.DOCUMENT_KINDS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "StriePlan-Projekte werden direkt gelesen.")
+    if (imp.meta or {}).get("status") == "processing":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Die Auswertung läuft bereits.")
+    if data.method == "ai" and not analysis.ai_ready(db.get(Company, imp.company_id)):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Die KI-Auswertung ist nicht eingeschaltet.")
+    imp.meta = {**(imp.meta or {}), "status": "processing", "method": data.method, "error": "",
+                "progress": "Auswertung startet …"}
+    audit(db, "import.analyze", user=user, company_id=imp.company_id, entity_type="import", entity_id=imp.id,
+          details={"filename": imp.filename, "method": data.method}, ip=client_ip(request))
+    db.commit()
+    analysis.submit(imp.id, imp.company_id, data.method)
+    db.refresh(imp)
+    return import_out(imp, _project_dists(db, imp.project_id))
+
+
+@router.get("/imports/{import_id}/pages/{number}")
+def import_page(import_id: uuid.UUID, number: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    imp, _ = _load_import(db, user, import_id)
+    if imp.kind not in svc.DOCUMENT_KINDS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Für diese Datei gibt es keine Seitenbilder.")
+    try:
+        path = svc.render_page(imp, number)
+    except ImportError_ as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e))
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/imports/{import_id}/result")
+def import_result(import_id: uuid.UUID, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Vollständiges Auswertungsergebnis (alle Zeilen mit Seite/Position) für die Prüfansicht."""
+    imp, _ = _load_import(db, user, import_id)
+    _require_ready(imp)
+    res = _parse(imp)
+    return {"project": res.project, "warnings": res.warnings, "boards": [
+        {"key": b.key, "name": b.name, "rails": b.rails, "meta": b.meta, "warnings": b.warnings,
+         "rows": [r.to_dict() for r in b.rows]} for b in res.boards]}
+
+
+@router.put("/imports/{import_id}/boards/{board_key}")
+def edit_board(import_id: uuid.UUID, board_key: str, data: BoardEditIn, request: Request,
+               user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Korrekturen aus der Prüfansicht speichern (nur PDF/OCR/KI – StriePlan-Dateien sind maßgeblich)."""
+    imp, acc = _load_import(db, user, import_id)
+    acc.require(Perm.IMPORT_RUN)
+    if imp.kind not in svc.DOCUMENT_KINDS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "StriePlan-Importe können hier nicht bearbeitet werden.")
+    _require_ready(imp)
+    res = _parse(imp)
+    board = svc.find_board(res, board_key)
+    if board is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Verteiler nicht gefunden.")
+    rows = []
+    for r in data.rows:
+        if r.category not in CATEGORY_LABELS:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unbekannte Kategorie: {r.category}")
+        if r.device_type not in DEVICE_TYPES or r.poles not in POLES or r.rcd_type not in RCD_TYPES:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Ungültiger Gerätetyp, Polzahl oder RCD-Typ.")
+        raw = {k: v for k, v in (r.raw or {}).items() if k in _RAW_KEYS and isinstance(v, (str, int, float, list, type(None)))}
+        rows.append(ImportedRow(source_key=r.source_key.strip(), rail=r.rail.strip() or "Einspeisung",
+                                category=r.category, raw=raw,
+                                **{k: str(getattr(r, k)).strip() for k in IMPORT_FIELDS}))
+    unique_keys(rows)
+    board.rows = rows
+    board.rails = list(dict.fromkeys(r.rail for r in rows))
+    if data.name:
+        board.name = data.name.strip()
+    svc.save_result(imp, res)
+    imp.meta = {**imp.meta, "edited": True, "boards": svc.board_summaries(res)}
+    audit(db, "import.corrected", user=user, company_id=imp.company_id, entity_type="import", entity_id=imp.id,
+          details={"filename": imp.filename, "board": board_key, "rows": len(rows)}, ip=client_ip(request))
+    db.commit()
+    return import_out(imp, _project_dists(db, imp.project_id))
+
+
 @router.post("/imports/{import_id}/preview")
 def preview(import_id: uuid.UUID, data: PreviewIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     imp, acc = _load_import(db, user, import_id)
     acc.require(Perm.IMPORT_RUN)
+    _require_ready(imp)
     board = svc.find_board(_parse(imp), data.board_key)
     if board is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Verteiler nicht in der Datei gefunden.")
@@ -179,6 +363,7 @@ def apply(
 ) -> dict:
     imp, acc = _load_import(db, user, import_id)
     acc.require(Perm.IMPORT_RUN)
+    _require_ready(imp)
     result = _parse(imp)
     results = []
     for b in data.boards:

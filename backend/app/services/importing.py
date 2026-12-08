@@ -7,6 +7,7 @@ die seit dem letzten Import von Hand geändert wurden, gelten als Konflikt und b
 from __future__ import annotations
 
 import hashlib
+import json
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,7 +23,10 @@ from ..importers.base import (
     DEFAULT_VISIBLE,
     IMPORT_FIELDS,
     ImportedBoard,
+    ImportError_,
     ImportResult,
+    result_from_dict,
+    result_to_dict,
 )
 from ..models import Circuit, Company, Distribution, ImportApplication, ImportFile, Rail, User
 from .changelog import log_change
@@ -47,8 +51,75 @@ def file_path(imp: ImportFile) -> Path:
     return import_dir(imp.company_id) / imp.stored_name
 
 
+DOCUMENT_KINDS = {"pdf_text", "ocr", "ai", "document"}
+KIND_LABELS = {"strieplan": "StriePlan-Projekt", "pdf_text": "PDF-Textebene", "ocr": "Texterkennung (OCR)",
+               "ai": "KI-Auswertung", "document": "Dokument"}
+
+
+def source_family(kind: str) -> str:
+    """Quellen eines Dokuments (Textebene/OCR/KI) gelten beim Re-Import als dieselbe Quelle."""
+    return "plan" if kind in DOCUMENT_KINDS else kind
+
+
+def result_path(imp: ImportFile) -> Path:
+    return import_dir(imp.company_id) / f"{imp.stored_name}.result.json"
+
+
+def pages_dir(imp: ImportFile) -> Path:
+    d = import_dir(imp.company_id) / f"{imp.stored_name}.pages"
+    d.mkdir(exist_ok=True)
+    return d
+
+
+def save_result(imp: ImportFile, result: ImportResult) -> None:
+    path = result_path(imp)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(result_to_dict(result), ensure_ascii=False))
+    tmp.replace(path)
+
+
 def load_result(imp: ImportFile) -> ImportResult:
+    if imp.kind in DOCUMENT_KINDS:
+        if (imp.meta or {}).get("status") != "ready" or not result_path(imp).exists():
+            raise ImportError_("Die Auswertung dieser Datei ist noch nicht abgeschlossen.")
+        return result_from_dict(json.loads(result_path(imp).read_text()))
     return adapter_by_kind(imp.kind).parse(file_path(imp).read_bytes())
+
+
+def board_summaries(result: ImportResult) -> list[dict]:
+    return [{"key": b.key, "name": b.name, "rows": len(b.rows),
+             "visible_rows": sum(1 for r in b.rows if r.category in DEFAULT_VISIBLE),
+             "rails": b.rails, "warnings": b.warnings, "meta": b.meta} for b in result.boards]
+
+
+def render_page(imp: ImportFile, number: int) -> Path:
+    """Seitenbild (PNG) für die Prüfansicht, einmal gerendert und zwischengespeichert."""
+    out = pages_dir(imp) / f"{number}.png"
+    if out.exists():
+        return out
+    data = file_path(imp).read_bytes()
+    if (imp.meta or {}).get("file_type") == "pdf":
+        import pypdfium2 as pdfium
+
+        pdf = pdfium.PdfDocument(data)
+        if not 1 <= number <= len(pdf):
+            raise ImportError_("Seite nicht vorhanden.")
+        page = pdf[number - 1]
+        w = max(page.get_size())
+        img = page.render(scale=min(3.0, 1600 / w)).to_pil()
+    else:
+        if number != 1:
+            raise ImportError_("Seite nicht vorhanden.")
+        import io
+
+        from PIL import Image, ImageOps
+
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+        img.thumbnail((2000, 2000))
+    tmp = out.with_suffix(".tmp")
+    img.save(tmp, format="PNG", optimize=True)
+    tmp.replace(out)
+    return out
 
 
 def find_board(result: ImportResult, key: str) -> ImportedBoard | None:
@@ -143,7 +214,7 @@ def apply_board(
 ) -> dict:
     """Übernimmt einen Verteiler in die UV. Gibt eine Zusammenfassung zurück."""
     take_import = take_import or set()
-    diff = compute_diff(db, board, dist, opts, imp.kind)
+    diff = compute_diff(db, board, dist, opts, source_family(imp.kind))
     company = db.get(Company, dist.company_id)
     cable_default = default_cable_type(company)
     rows_by_key = {r.source_key: r for r in board.rows}
@@ -174,7 +245,7 @@ def apply_board(
                         source_key=r.source_key, **fields)
             if c.cable_cross_section:
                 c.cable_type, c.cable_suggested = cable_default, True
-            c.source_data = {"source": imp.kind, "category": r.category, "imported": r.fields(), "raw": r.raw}
+            c.source_data = {"source": source_family(imp.kind), "category": r.category, "imported": r.fields(), "raw": r.raw}
             db.add(c)
             new_circuits[r.source_key] = c
             summary["added"] += 1
@@ -197,7 +268,7 @@ def apply_board(
                            entity_id=c.id, action="update", user=user, label=f"{c.bmk} (Import)", changes=changes)
             else:
                 summary["unchanged"] += 1
-            c.source_data = {**(c.source_data or {}), "source": imp.kind, "category": r.category,
+            c.source_data = {**(c.source_data or {}), "source": source_family(imp.kind), "category": r.category,
                              "imported": r.fields(), "raw": r.raw}
         elif st == "removed":
             c = db.get(Circuit, uuid.UUID(d["circuit_id"]))
@@ -215,7 +286,7 @@ def apply_board(
         log_change(db, company_id=dist.company_id, distribution_id=dist.id, entity_type="circuit", entity_id=c.id,
                    action="create", user=user, label=f"{' '.join(x for x in (c.bmk, c.description) if x)} (Import)")
 
-    dist.source_key = f"{imp.kind}:{board.key}"
+    dist.source_key = f"{source_family(imp.kind)}:{board.key}"
     version = (db.scalar(select(func.count()).select_from(ImportApplication)
                          .where(ImportApplication.distribution_id == dist.id)) or 0) + 1
     db.add(ImportApplication(

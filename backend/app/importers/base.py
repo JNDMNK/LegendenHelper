@@ -22,6 +22,14 @@ CATEGORY_LABELS = {
 DEFAULT_VISIBLE = {"schutz", "schalter"}
 DEFAULT_IMPORTED = {"schutz", "schalter", "ueberspannung", "melde", "taster", "sonstiges"}
 
+# Auswahllisten der Legende (auch Vorgabe für die KI-Auswertung)
+DEVICE_TYPES = [
+    "LS", "RCD", "RCBO", "NH", "D0", "Hauptschalter", "Lasttrennschalter", "Schütz", "Schaltuhr",
+    "Überspannungsschutz", "Klemme", "Sonstiges",
+]
+POLES = ["", "1", "1+N", "2", "3", "3+N", "4"]
+RCD_TYPES = ["", "A", "F", "B", "B+", "AC", "EV"]
+
 # Felder, die ein Import setzt (und beim erneuten Import abgleicht)
 IMPORT_FIELDS = [
     "bmk", "rcd_ref", "description", "device_type", "characteristic", "rated_current", "poles",
@@ -69,6 +77,38 @@ class ImportResult:
     boards: list[ImportedBoard]
     project: dict = field(default_factory=dict)  # Projektdaten aus der Quelle (nur Vorschlag)
     warnings: list[str] = field(default_factory=list)
+
+
+ROW_KEYS = {"source_key", "rail", "category", "raw", *IMPORT_FIELDS}
+
+
+def result_to_dict(r: ImportResult) -> dict:
+    return {"source": r.source, "project": r.project, "warnings": r.warnings, "boards": [
+        {"key": b.key, "name": b.name, "rails": b.rails, "meta": b.meta, "warnings": b.warnings,
+         "rows": [row.to_dict() for row in b.rows]} for b in r.boards]}
+
+
+def result_from_dict(d: dict) -> ImportResult:
+    boards = []
+    for b in d.get("boards", []):
+        rows = [ImportedRow(**{k: v for k, v in row.items() if k in ROW_KEYS}) for row in b.get("rows", [])]
+        boards.append(ImportedBoard(key=b["key"], name=b["name"], rails=list(b.get("rails", [])), rows=rows,
+                                    meta=dict(b.get("meta", {})), warnings=list(b.get("warnings", []))))
+    return ImportResult(source=d.get("source", ""), boards=boards, project=dict(d.get("project", {})),
+                        warnings=list(d.get("warnings", [])))
+
+
+def unique_keys(rows: list[ImportedRow]) -> None:
+    """source_key aus dem BMK ableiten, Dubletten mit „#n“ kennzeichnen (stabil für den Re-Import)."""
+    seen: dict[str, int] = {}
+    for i, r in enumerate(rows, 1):
+        base = (r.bmk or "").strip() or r.source_key.split("#")[0] or f"Zeile {i}"
+        if base in seen:
+            seen[base] += 1
+            r.source_key = f"{base}#{seen[base]}"
+        else:
+            seen[base] = 1
+            r.source_key = base
 
 
 class ImportError_(Exception):

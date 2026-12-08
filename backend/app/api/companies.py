@@ -369,3 +369,68 @@ def list_audit(
         }
         for a in db.scalars(q)
     ]
+
+
+# ---------------------------------------------------------------- Import & KI
+class ImportSettingsIn(BaseModel):
+    default_cable_type: str | None = Field(None, max_length=40)
+    ai_enabled: bool | None = None
+    ai_model: str | None = Field(None, max_length=60, pattern=r"^[a-z0-9][a-z0-9.\-]*$")
+    ai_key: str | None = Field(None, max_length=300)  # leer = Schlüssel löschen; nicht gesetzt = unverändert
+
+
+def import_settings_out(c: Company) -> dict:
+    from ..importers import ai as ai_adapter
+    from ..importers.document import tesseract_available
+    from ..services.analysis import ai_settings
+    from ..services.importing import default_cable_type
+
+    st = ai_settings(c)
+    return {"default_cable_type": default_cable_type(c), "ai_enabled": st["enabled"], "ai_model": st["model"],
+            "ai_key_set": st["key_set"], "ai_models": ai_adapter.MODELS, "ocr_available": tesseract_available()}
+
+
+@router.get("/companies/{company_id}/import-settings")
+def get_import_settings(company_id: uuid.UUID, user: User = Depends(require_company_perm(Perm.COMPANY_SETTINGS)),
+                        db: Session = Depends(get_db)) -> dict:
+    c = db.get(Company, _resolve_company_id(user, company_id))
+    if not c:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Firma nicht gefunden.")
+    return import_settings_out(c)
+
+
+@router.put("/companies/{company_id}/import-settings")
+def put_import_settings(company_id: uuid.UUID, data: ImportSettingsIn, request: Request,
+                        user: User = Depends(require_company_perm(Perm.COMPANY_SETTINGS)),
+                        db: Session = Depends(get_db)) -> dict:
+    """Der API-Schlüssel wird verschlüsselt gespeichert und nie wieder ausgegeben."""
+    from ..core.security import encrypt_secret
+
+    c = db.get(Company, _resolve_company_id(user, company_id))
+    if not c:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Firma nicht gefunden.")
+    s = dict(c.settings or {})
+    changes: dict = {}
+    if data.default_cable_type is not None:
+        s["default_cable_type"] = changes["default_cable_type"] = data.default_cable_type.strip()
+    if data.ai_model is not None:
+        s["ai_model"] = changes["ai_model"] = data.ai_model
+    if data.ai_key is not None:
+        key = data.ai_key.strip()
+        if key:
+            s["ai_key_enc"] = encrypt_secret(key)
+            changes["ai_key"] = "gesetzt"
+        else:
+            s.pop("ai_key_enc", None)
+            changes["ai_key"] = "gelöscht"
+    if data.ai_enabled is not None:
+        if data.ai_enabled and not s.get("ai_key_enc"):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bitte zuerst einen API-Schlüssel hinterlegen.")
+        s["ai_enabled"] = changes["ai_enabled"] = data.ai_enabled
+    if not s.get("ai_key_enc"):
+        s["ai_enabled"] = False
+    c.settings = s  # neues Objekt, damit die JSON-Änderung erkannt wird
+    audit(db, "company.import_settings", user=user, company_id=c.id, entity_type="company", entity_id=c.id,
+          details=changes, ip=client_ip(request))
+    db.commit()
+    return import_settings_out(c)

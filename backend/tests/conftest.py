@@ -25,6 +25,9 @@ from sqlalchemy import create_engine, text  # noqa: E402
 
 from app.api.auth import login_limiter, reset_limiter  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services import analysis  # noqa: E402
+
+analysis.SYNC = True  # Planauswertung im Test direkt ausführen
 
 TABLES = [
     "import_applications", "import_files", "change_log", "circuits", "rails", "audit_log", "auth_sessions", "password_reset_tokens", "distributions", "project_members",

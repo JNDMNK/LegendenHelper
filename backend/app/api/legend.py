@@ -15,14 +15,9 @@ from ..models import ChangeLog, Circuit, Distribution, Rail, User
 from ..services.changelog import log_change
 from .deps import ProjectAccess, current_user, load_distribution
 
-router = APIRouter(prefix="/api", tags=["legende"])
+from ..importers.base import DEVICE_TYPES, POLES, RCD_TYPES  # noqa: E402
 
-DEVICE_TYPES = [
-    "LS", "RCD", "RCBO", "NH", "D0", "Hauptschalter", "Lasttrennschalter", "Schütz", "Schaltuhr",
-    "Überspannungsschutz", "Klemme", "Sonstiges",
-]
-POLES = ["", "1", "1+N", "2", "3", "3+N", "4"]
-RCD_TYPES = ["", "A", "F", "B", "B+", "AC", "EV"]
+router = APIRouter(prefix="/api", tags=["legende"])
 
 CIRCUIT_FIELDS = [
     "bmk", "rcd_ref", "description", "room", "device_type", "characteristic", "rated_current", "poles",

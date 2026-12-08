@@ -17,6 +17,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     APP_PORT=8080
 
 WORKDIR /app
+# Texterkennung (OCR) für gescannte Pläne und Fotos
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu \
+ && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt ./
 RUN pip install -r requirements.txt
 

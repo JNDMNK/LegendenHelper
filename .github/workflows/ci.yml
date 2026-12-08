@@ -39,6 +39,8 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements*.txt
+      - name: Tesseract (Texterkennung) installieren
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-deu
       - run: pip install -r requirements-dev.txt
       - name: pytest
         env:
