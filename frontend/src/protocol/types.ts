@@ -18,6 +18,8 @@ export interface ProtoCircuit {
   rcd_type?: string;
   cable_type?: string;
   cable_cross_section?: string;
+  protocol_rated_current?: string;
+  protocol_characteristic?: string;
   is_rcd: boolean;
   rcd_protected: boolean;
   orphan?: boolean;
@@ -128,7 +130,22 @@ export function colsForNet(netzform: string, rows: ProtoRow[]): MeasureCol[] {
 
 export const IO_LABEL: Record<string, string> = { io: "i. O.", nio: "n. i. O.", rechts: "rechts", links: "links" };
 
+/** Abweichende Absicherung fürs Messprotokoll (z. B. Vorsicherung vor dem Hauptschalter), sonst null. */
+export function protocolProtection(c: ProtoCircuit): string | null {
+  const rated = (c.protocol_rated_current || "").trim();
+  if (!rated || c.device_type === "RCD") return null;
+  const ch = (c.protocol_characteristic || "").trim() || "gG";
+  const a = rated.replace(/\s*A$/i, "");
+  return ch.length === 1 ? `${ch}${a}` : `${ch} ${a} A`;
+}
+
 export function protectionLabel(c: ProtoCircuit): string {
+  const prot = protocolProtection(c);
+  if (prot) return prot;
+  return legendProtection(c);
+}
+
+export function legendProtection(c: ProtoCircuit): string {
   if (c.is_rcd && c.device_type === "RCD") {
     return [c.rated_current && `${c.rated_current} A`, c.rcd_residual_ma && `${c.rcd_residual_ma} mA`, c.rcd_type]
       .filter(Boolean)

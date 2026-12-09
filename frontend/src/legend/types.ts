@@ -22,6 +22,8 @@ export interface Circuit {
   cable_type: string;
   cable_cross_section: string;
   cable_suggested: boolean;
+  protocol_rated_current: string;
+  protocol_characteristic: string;
   notes: string;
   hidden: boolean;
   source_key: string | null;
@@ -72,6 +74,8 @@ export const FIELD_LABELS: Record<string, string> = {
   cable_type: "Leitungstyp",
   cable_cross_section: "Querschnitt",
   cable_suggested: "Leitung vorgeschlagen",
+  protocol_rated_current: "Absicherung Protokoll (A)",
+  protocol_characteristic: "Art Protokoll",
   notes: "Notiz",
   hidden: "Ausgeblendet",
   name: "Name",

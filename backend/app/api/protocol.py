@@ -88,6 +88,7 @@ def _circuit_brief(c: Circuit) -> dict:
         "device_type": c.device_type, "characteristic": c.characteristic, "rated_current": c.rated_current,
         "poles": c.poles, "rcd_residual_ma": c.rcd_residual_ma, "rcd_type": c.rcd_type, "cable_type": c.cable_type,
         "cable_cross_section": c.cable_cross_section, "rail_id": str(c.rail_id) if c.rail_id else None,
+        "protocol_rated_current": c.protocol_rated_current, "protocol_characteristic": c.protocol_characteristic,
         "is_rcd": proto.is_rcd(c), "rcd_protected": proto.rcd_protected(c),
     }
 
@@ -105,7 +106,7 @@ def measurement_out(m: Measurement | None, c, limits: dict, u0: float) -> dict:
         "id": str(m.id) if m else None,
         "values": values,
         "derived": proto.derive(values, u0),
-        "evaluation": proto.evaluate(c, values, limits, u0),
+        "evaluation": proto.evaluate(proto.protocol_view(c), values, limits, u0),
         "version": m.version if m else 0,
         "updated_by": m.updated_by_email if m else "",
         "updated_at": m.updated_at.isoformat() if m and m.updated_at else None,

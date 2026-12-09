@@ -214,6 +214,19 @@ function CircuitRow({
             />
             Leitung nur vorgeschlagen
           </label>
+          {c.device_type !== "RCD" && (
+            <>
+              <Cell label="Absicherung Protokoll (A)">
+                <input value={c.protocol_rated_current} onChange={set("protocol_rated_current")} inputMode="decimal"
+                  placeholder={c.rated_current || "wie Legende"} title="Abweichender Nennstrom fürs Messprotokoll, z. B. die Vorsicherung vor dem Hauptschalter"
+                  {...common} />
+              </Cell>
+              <Cell label="Art Protokoll">
+                <input value={c.protocol_characteristic} onChange={set("protocol_characteristic")} list="lg-prot-char-list"
+                  placeholder={c.protocol_rated_current ? "gG" : ""} {...common} />
+              </Cell>
+            </>
+          )}
           <Cell label="Raum">
             <input value={c.room} onChange={set("room")} {...common} />
           </Cell>
@@ -241,6 +254,7 @@ export function LegendDatalists({ fiOptions }: { fiOptions: string[] }) {
       <datalist id="lg-in-list">{CURRENTS.map((f) => <option key={f} value={f} />)}</datalist>
       <datalist id="lg-cs-list">{CROSS_SECTIONS.map((f) => <option key={f} value={f} />)}</datalist>
       <datalist id="lg-cable-list">{CABLE_TYPES.map((f) => <option key={f} value={f} />)}</datalist>
+      <datalist id="lg-prot-char-list">{["gG", "NH", "D02", "D0", "B", "C", "D"].map((f) => <option key={f} value={f} />)}</datalist>
       <datalist id="lg-idn-list">{["10", "30", "100", "300", "500"].map((f) => <option key={f} value={f} />)}</datalist>
     </>
   );

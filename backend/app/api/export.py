@@ -119,13 +119,15 @@ def protocol_pdf(inspection_id: uuid.UUID, download: bool = False, user: User = 
     for i, r in enumerate(full["rows"], start=1):
         c = r["circuit"]
         is_rcd = c.get("device_type") in ("RCD", "RCBO")
+        # abweichende Absicherung fürs Protokoll (z. B. Vorsicherung vor dem Hauptschalter); nicht für reine RCDs
+        override = "" if c.get("device_type") == "RCD" else (c.get("protocol_rated_current") or "").strip()
         rows.append({
             "nr": str(i),
             "ziel": " ".join(x for x in (c.get("bmk", ""), c.get("description", "")) if x),
             "typ": c.get("cable_type", ""),
             "leiter": c.get("cable_cross_section", ""),
-            "art": _art(c),
-            "in": (c.get("rated_current") or "").removesuffix("A").strip(),
+            "art": _art(c) if not override else (c.get("protocol_characteristic") or "gG"),
+            "in": ((override or c.get("rated_current") or "").upper().removesuffix("A").strip()),
             "ik_lpe": _v(r, "ik_lpe"), "ik_ln": _v(r, "ik_ln"),
             "riso_wo": _v(r, "riso_wo"), "riso_w": _v(r, "riso_w"),
             "rcd_inart": "/".join(x for x in ((c.get("rated_current") or "").removesuffix("A").strip(), c.get("rcd_type", ""))

@@ -379,6 +379,12 @@ letzten Protokolls). Die Stromkreise kommen aus der Legende (ausgeblendete Zeile
   Objektadresse kommen aus dem Projekt, der „Beauftragte des Auftraggebers“ aus den Firmendaten. Leere Felder werden
   auch in bestehenden Entwürfen ergänzt; „Aus Projekt übernehmen“ setzt sie nach Änderungen am Projekt neu. Die Netzform blendet die passende Spalte aus: bei TN-Netzen
   „Netz L-N · TT-Netz“, bei TT „Schleife L-PE · TN-Netz“; IT zeigt beide.
+- **Absicherung im Protokoll abweichend von der Legende:** Steht in der Legende z. B. beim Hauptschalter „63“ (max.
+  Bemessungsstrom), im Protokoll soll aber die vorgeschaltete Sicherung (z. B. 35 A gG) stehen: in der Spalte *Schutz*
+  auf ✎ klicken, Nennstrom 35 eintragen, Art leer lassen (= gG) oder B/C/D für einen LS. Alternativ im
+  Legenden-Editor unter ▾ „Absicherung Protokoll (A)“ / „Art Protokoll“. Die Legende bleibt bei 63; Protokoll-Tabelle,
+  Grenzwertprüfung (Zs) und Protokoll-PDF verwenden 35 A gG. „Wie Legende“ entfernt die Abweichung. Ändern darf, wer
+  die Legende bearbeiten darf; bei RCDs nicht möglich.
 - **Messgeräte:** unter *Verwaltung → Messgeräte* legen Firmen-Admin und Projektleitung die Geräte der Firma an
   (Fabrikat, Typ, Seriennummer, „Kalibriert bis“, Bemerkung; nicht mehr genutzte als „ausgemustert“ markieren).
   In den Kopfdaten werden Messgerät 1 und 2 per Auswahlliste gesetzt; Geräte mit abgelaufener Kalibrierung sind

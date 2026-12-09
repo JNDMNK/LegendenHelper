@@ -268,6 +268,9 @@ class Circuit(TimestampMixin, Base):
     cable_type: Mapped[str] = mapped_column(String(50), default="")  # z. B. NYM-J
     cable_cross_section: Mapped[str] = mapped_column(String(30), default="")  # z. B. 3x1,5
     cable_suggested: Mapped[bool] = mapped_column(Boolean, default=False)  # Leitung nur vorgeschlagen
+    # abweichende Absicherung fürs Messprotokoll (z. B. Vorsicherung 35 A gG vor einem 63-A-Hauptschalter)
+    protocol_rated_current: Mapped[str] = mapped_column(String(20), default="")
+    protocol_characteristic: Mapped[str] = mapped_column(String(20), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # nicht in der Legende ausgeben
     # Import-Zuordnung (stabiler Schlüssel für Re-Import/Diff) und Rohdaten

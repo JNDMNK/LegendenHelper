@@ -139,6 +139,27 @@ def rcd_protected(circuit) -> bool:
     return is_rcd(circuit) or bool((circuit.rcd_ref or "").strip())
 
 
+class _ProtocolView:
+    """Stromkreis mit der abweichenden Absicherung fürs Messprotokoll (ohne Art: Sicherung gG)."""
+
+    def __init__(self, circuit, rated: str, ch: str):
+        self._c = circuit
+        self.rated_current = rated
+        self.characteristic = ch
+        self.device_type = "LS" if len(ch) == 1 and ch.upper() in "BCDKZ" else "Sicherung"
+
+    def __getattr__(self, name):
+        return getattr(self._c, name)
+
+
+def protocol_view(circuit):
+    """Für Anzeige und Grenzwerte: Absicherung aus dem Messprotokoll-Feld, falls gesetzt (RCDs ausgenommen)."""
+    rated = (getattr(circuit, "protocol_rated_current", "") or "").strip()
+    if not rated or circuit.device_type == "RCD":
+        return circuit
+    return _ProtocolView(circuit, rated, (getattr(circuit, "protocol_characteristic", "") or "").strip())
+
+
 def trip_current(circuit, limits: dict) -> tuple[float | None, str]:
     """Abschaltstrom Ia des Überstromschutzes und Herleitung."""
     In = _rated(circuit)

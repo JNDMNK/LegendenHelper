@@ -1,6 +1,101 @@
-import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, errorMessage } from "../api";
+import Modal from "../components/Modal";
 import type { InspectionCtl } from "./useInspection";
-import { colsForNet, EvalResult, GROUP_LABELS, MeasureCol, ProtoRow, protectionLabel, relevantCols } from "./types";
+import {
+  colsForNet, EvalResult, GROUP_LABELS, legendProtection, MeasureCol, ProtoCircuit, ProtoRow, protectionLabel,
+  protocolProtection, relevantCols,
+} from "./types";
+
+/** Schutz-Spalte: Absicherung laut Legende bzw. abweichende Absicherung fürs Protokoll, mit Bearbeiten-Knopf. */
+function ProtectionCell({ ctl, c, readOnly }: { ctl: InspectionCtl; c: ProtoCircuit; readOnly: boolean }) {
+  const [edit, setEdit] = useState(false);
+  const prot = protocolProtection(c);
+  const canEdit = !readOnly && !!c.id && c.device_type !== "RCD" && !!ctl.data?.permissions.includes("legend.edit");
+  return (
+    <>
+      <span className={prot ? "prot-override" : ""} title={prot ? `Im Protokoll: ${prot} · Legende: ${legendProtection(c) || "—"}` : undefined}>
+        {protectionLabel(c)}
+      </span>
+      {prot && <span className="muted small prot-legend"> (Legende {legendProtection(c) || "—"})</span>}
+      {canEdit && (
+        <button type="button" className="icon-btn prot-edit" title="Absicherung fürs Messprotokoll ändern (z. B. Vorsicherung)"
+          aria-label={`Absicherung ${c.bmk} ändern`} onClick={() => setEdit(true)}>
+          ✎
+        </button>
+      )}
+      {edit && <ProtectionModal ctl={ctl} c={c} onClose={() => setEdit(false)} />}
+    </>
+  );
+}
+
+function ProtectionModal({ ctl, c, onClose }: { ctl: InspectionCtl; c: ProtoCircuit; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [rated, setRated] = useState(c.protocol_rated_current ?? "");
+  const [ch, setCh] = useState(c.protocol_characteristic ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(r: string, k: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/circuits/${c.id}`, { method: "PATCH", body: { protocol_rated_current: r.trim(), protocol_characteristic: k.trim() } });
+      await qc.invalidateQueries({ queryKey: ["inspection", ctl.data!.id] });
+      await qc.invalidateQueries({ queryKey: ["legend"] });
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void save(rated, ch);
+  };
+
+  return (
+    <Modal
+      title={`Absicherung im Messprotokoll · ${c.bmk || c.description}`}
+      onClose={onClose}
+      footer={
+        <>
+          {(c.protocol_rated_current ?? "") !== "" && (
+            <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void save("", "")}>
+              Wie Legende
+            </button>
+          )}
+          <button className="btn" type="button" onClick={onClose}>Abbrechen</button>
+          <button className="btn btn-primary" form="prot-form" disabled={busy}>Speichern</button>
+        </>
+      }
+    >
+      <form id="prot-form" onSubmit={submit}>
+        {error && <div className="alert alert-error">{error}</div>}
+        <p className="muted small">
+          Legende: <strong>{legendProtection(c) || c.device_type || "—"}</strong> (bleibt unverändert). Hier die Absicherung
+          eintragen, die im Messprotokoll stehen und für die Grenzwerte gelten soll – z. B. die Vorsicherung vor dem
+          Hauptschalter.
+        </p>
+        <div className="form-grid">
+          <label className="field">
+            <span className="field-label">Nennstrom In (A)</span>
+            <input value={rated} onChange={(e) => setRated(e.target.value)} inputMode="decimal" list="prot-in-list" autoFocus
+              placeholder="z. B. 35" maxLength={20} />
+          </label>
+          <label className="field">
+            <span className="field-label">Art / Charakteristik</span>
+            <input value={ch} onChange={(e) => setCh(e.target.value)} list="prot-char-list" placeholder="gG" maxLength={20} />
+            <span className="field-hint">leer = Sicherung gG; B/C/D = Leitungsschutzschalter</span>
+          </label>
+        </div>
+        <datalist id="prot-in-list">{["16", "20", "25", "32", "35", "40", "50", "63", "80", "100", "125"].map((v) => <option key={v} value={v} />)}</datalist>
+        <datalist id="prot-char-list">{["gG", "NH", "D02", "D0", "B", "C", "D"].map((v) => <option key={v} value={v} />)}</datalist>
+      </form>
+    </Modal>
+  );
+}
 
 function cls(ev?: EvalResult) {
   return ev ? `m-${ev.status}` : "";
@@ -109,7 +204,7 @@ export function MeasureTable({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: 
                   {r.circuit.description}
                   {r.circuit.rcd_ref && <span className="muted small"> · {r.circuit.rcd_ref}</span>}
                 </td>
-                <td className="nowrap">{protectionLabel(r.circuit)}</td>
+                <td className="nowrap"><ProtectionCell ctl={ctl} c={r.circuit} readOnly={readOnly} /></td>
                 {cols.map((c) => {
                   const ev = r.evaluation[c.key];
                   const derived = r.derived[c.key];

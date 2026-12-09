@@ -194,6 +194,8 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
         cable_type: "",
         cable_cross_section: "",
         cable_suggested: false,
+        protocol_rated_current: "",
+        protocol_characteristic: "",
         notes: "",
         hidden: false,
         source_key: null,

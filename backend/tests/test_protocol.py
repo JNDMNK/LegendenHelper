@@ -269,3 +269,26 @@ def test_header_defaults_from_project_and_company(client, demo):
     r = client.patch(f"/api/inspections/{insp['id']}", json={"header": {"objekt_adresse": "Weg 1, 12345 Ort"}})
     assert r.status_code == 200 and r.json()["header"]["objekt_adresse"] == "Weg 1, 12345 Ort"
     assert client.get(f"/api/inspections/{insp['id']}/protocol.pdf").status_code == 200
+
+
+def test_protocol_protection_override(client, demo):
+    """Hauptschalter 63 A in der Legende, im Protokoll aber die Vorsicherung 35 A gG."""
+    client.login("leitung@demo.local", demo["password"])
+    pid = client.get("/api/projects").json()[0]["id"]
+    did = client.get(f"/api/projects/{pid}").json()["distributions"][0]["id"]
+    c = client.post(f"/api/distributions/{did}/circuits",
+                    json={"bmk": "-Q9", "description": "Hauptschalter", "device_type": "Hauptschalter",
+                          "rated_current": "63"}).json()
+    insp = client.post(f"/api/distributions/{did}/inspections", json={}).json()
+    url = f"/api/inspections/{insp['id']}/measurements/{c['id']}"
+    row = client.put(url, json={"values": {"zs": "1,5"}}).json()
+    assert row["evaluation"]["zs"]["status"] not in ("ok", "fail")  # ohne Absicherung kein Grenzwert
+    r = client.patch(f"/api/circuits/{c['id']}", json={"protocol_rated_current": "35"})
+    assert r.status_code == 200 and r.json()["protocol_rated_current"] == "35"
+    full = client.get(f"/api/inspections/{insp['id']}").json()
+    row = next(x for x in full["rows"] if x["circuit"]["id"] == c["id"])
+    assert row["circuit"]["rated_current"] == "63" and row["circuit"]["protocol_rated_current"] == "35"
+    ev = row["evaluation"]["zs"]
+    assert ev["status"] == "fail" and "gG 35" in ev["limit"]  # 1,5 Ω > U₀ / Ia(gG 35)
+    pdf = client.get(f"/api/inspections/{insp['id']}/protocol.pdf")
+    assert pdf.status_code == 200

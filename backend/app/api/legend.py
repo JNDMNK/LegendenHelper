@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api", tags=["legende"])
 CIRCUIT_FIELDS = [
     "bmk", "rcd_ref", "description", "room", "device_type", "characteristic", "rated_current", "poles",
     "rcd_residual_ma", "rcd_type", "cable_type", "cable_cross_section", "cable_suggested", "notes", "hidden",
+    "protocol_rated_current", "protocol_characteristic",
 ]
 
 
@@ -42,6 +43,8 @@ class CircuitFields(BaseModel):
     cable_suggested: bool | None = None
     notes: str | None = Field(None, max_length=5000)
     hidden: bool | None = None
+    protocol_rated_current: str | None = Field(None, max_length=20)
+    protocol_characteristic: str | None = Field(None, max_length=20)
 
     @field_validator("device_type")
     @classmethod
