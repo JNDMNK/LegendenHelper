@@ -49,7 +49,7 @@ export default function Layout() {
           <button
             className="link-btn"
             onClick={async () => {
-              if (await logout()) navigate("/login");
+              if (await logout()) navigate("/login", { replace: true });
             }}
           >
             Abmelden

@@ -55,9 +55,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         + "Abmelden auf diesem Gerät nicht verloren, werden aber erst nach erneuter Anmeldung gesendet. Trotzdem abmelden?")) {
         return false;
       }
-      await api("/api/auth/logout", { method: "POST" });
-      qc.clear();
+      try {
+        await api("/api/auth/logout", { method: "POST" });
+      } catch {
+        /* Sitzung schon abgelaufen oder offline: lokal trotzdem abmelden */
+      }
+      // „me“ nicht entfernen, sondern auf null setzen: die Anzeige beobachtet genau diesen Eintrag. (Vorher
+      // entfernte clear() ihn, ein neu angelegter wurde nicht beobachtet → man blieb scheinbar angemeldet.)
       qc.setQueryData(["me"], null);
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      try {
+        localStorage.removeItem("lh-cache-v1"); // Offline-Lesecache des Nutzers vom Gerät entfernen
+      } catch {
+        /* egal */
+      }
       return true;
     },
     can: (perm) => !!data?.permissions.includes(perm),

@@ -25,6 +25,10 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // neue Version sofort übernehmen (sonst wartet sie, bis alle Tabs geschlossen sind – Neuladen reicht nicht)
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],

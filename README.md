@@ -211,6 +211,11 @@ docker compose up -d
 docker compose logs -f app
 ```
 
+Nach dem Update laden sich offene Browser-Tabs und die installierte App **selbst neu**, sobald sie die neue Version
+bemerken: beim nächsten Neuladen, beim Zurückkehren zum Tab oder spätestens nach 15 Minuten. Wird gerade in ein Feld
+getippt, erscheint stattdessen ein Hinweis und die neue Version kommt beim nächsten Seitenwechsel. Strg+F5 ist nicht
+nötig. (Ab 0.8.10; wer von einer älteren Version kommt, muss einmal normal neu laden.)
+
 Einen festen Stand bekommst du, wenn du in der `.env` `APP_IMAGE` auf eine Version setzt, z. B.
 `APP_IMAGE=ghcr.io/jndmnk/legendenhelper:0.8.3` (oder `:0.8` für alle Updates innerhalb von 0.8). In der
 Unraid-Vorlage entsprechend unter *Repository*. Unter **Docker → Check for Updates** zeigt Unraid neue Images an.
