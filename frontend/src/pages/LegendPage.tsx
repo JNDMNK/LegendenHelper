@@ -375,6 +375,8 @@ function RailSection({
           <span>Char.</span>
           <span>max. A</span>
           <span>pol.</span>
+          <span>Leitung</span>
+          <span>Querschnitt</span>
           <span />
         </div>
         {children}

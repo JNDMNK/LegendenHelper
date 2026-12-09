@@ -283,7 +283,7 @@ REASONS = [("neuanlage", "Neuanlage"), ("erweiterung", "Erweiterung"), ("aenderu
            ("instandsetzung", "Instandsetzung"), ("wiederholung", "Wiederholungsprüfung")]
 
 HEADER_TEXT = {
-    "kunden_nr": 50, "auftrag_nr": 50, "auftraggeber": 300, "objekt": 500, "anlage": 300, "beginn": 20, "ende": 20,
+    "kunden_nr": 50, "auftrag_nr": 50, "auftraggeber": 300, "objekt": 500, "objekt_adresse": 300, "anlage": 300, "beginn": 20, "ende": 20,
     "beauftragter": 200, "pruefer": 200, "netz_u": 20, "netzform": 10, "netzbetreiber": 200, "spannungsfall": 20,
     "erdung_re": 20, "naechster_termin": 20, "maengel": 3000, "geraet1_fabrikat": 100, "geraet1_typ": 100,
     "geraet2_fabrikat": 100, "geraet2_typ": 100, "geraet1_id": 36, "geraet2_id": 36,

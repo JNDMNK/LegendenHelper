@@ -72,6 +72,7 @@ export interface Inspection extends InspectionBrief {
   summary: { circuits: number; measured: number; fails: number; problems: string[] };
   limits: Record<string, unknown>;
   u0: number;
+  defaults?: Record<string, string>;
   permissions: string[];
 }
 
@@ -157,4 +158,28 @@ export function summarize(rows: ProtoRow[]) {
   const st = (r: ProtoRow) => r.evaluation._row?.status ?? "empty";
   return { circuits: rows.length, measured: rows.filter((r) => st(r) !== "empty").length,
     fails: rows.filter((r) => st(r) === "fail").length };
+}
+
+/** Felder, die aus Projekt bzw. Firma vorbelegt werden. */
+export const PROJECT_FIELDS = ["auftrag_nr", "auftraggeber", "objekt", "objekt_adresse", "beauftragter"] as const;
+
+/**
+ * Leere Kopffelder aus den Projekt-/Firmendaten ergänzen. Ältere Protokolle hatten Objekt und Adresse in einem
+ * Feld („Name, Straße, PLZ Ort“) – das wird dabei aufgeteilt.
+ */
+export function fillFromDefaults(h: Header, def: Record<string, string> | undefined): Header {
+  const patch: Header = {};
+  if (!def) return patch;
+  const val = (k: string) => String(h[k] ?? "").trim();
+  for (const k of ["auftrag_nr", "auftraggeber", "beauftragter", "objekt"]) if (!val(k) && def[k]) patch[k] = def[k];
+  if (!val("objekt_adresse") && def.objekt_adresse) {
+    const obj = val("objekt");
+    if (obj && obj === [def.objekt, def.objekt_adresse].filter(Boolean).join(", ")) {
+      patch.objekt = def.objekt;
+      patch.objekt_adresse = def.objekt_adresse;
+    } else if (!obj.includes(def.objekt_adresse)) {
+      patch.objekt_adresse = def.objekt_adresse;
+    }
+  }
+  return patch;
 }

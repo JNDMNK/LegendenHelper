@@ -254,3 +254,18 @@ def test_protocol_limits_settings(client, demo):
     assert r.json()["custom"] == []
     client.login("monteur@demo.local", demo["password"])
     assert client.get(f"/api/companies/{cid}/protocol-limits").status_code == 403
+
+
+def test_header_defaults_from_project_and_company(client, demo):
+    client.login("leitung@demo.local", demo["password"])
+    pid = client.get("/api/projects").json()[0]["id"]
+    proj = client.get(f"/api/projects/{pid}").json()
+    did = proj["distributions"][0]["id"]
+    insp = client.post(f"/api/distributions/{did}/inspections", json={}).json()
+    h, dflt = insp["header"], insp["defaults"]
+    assert h["objekt"] == proj["name"] and h["objekt_adresse"].startswith(proj["street"])
+    assert h["auftrag_nr"] == proj["number"] and h["auftraggeber"].startswith(proj["customer"])
+    assert h["beauftragter"] == "Demo Elektro GmbH" == dflt["beauftragter"]
+    r = client.patch(f"/api/inspections/{insp['id']}", json={"header": {"objekt_adresse": "Weg 1, 12345 Ort"}})
+    assert r.status_code == 200 and r.json()["header"]["objekt_adresse"] == "Weg 1, 12345 Ort"
+    assert client.get(f"/api/inspections/{insp['id']}/protocol.pdf").status_code == 200

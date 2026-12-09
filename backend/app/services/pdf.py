@@ -204,7 +204,8 @@ class LegendData:
 
 
 def _logo_or_name(s: Sheet, co: CompanyInfo, x0, y0, x1, y1):
-    if not s.image(co.logo, x0 + 1, y0 + 1.5, x1 - 1, y1 - 1.5):
+    # knapper Rand, damit das Logo die Fläche möglichst ausfüllt
+    if not s.image(co.logo, x0 + 0.7, y0 + 0.7, x1 - 0.7, y1 - 0.7):
         s.cell(x0, x1, y0, y1, co.name, 13, bold=True, align="right", pad=2)
 
 
@@ -255,7 +256,7 @@ def _legend_first(s: Sheet, d: LegendData, page: int, total: int, rows: list[dic
     s.h(_LX0, _LX1, 40.6, 1.0)
     s.text(19.5, 32.5, "L E G E N D E", 15, bold=True)
     s.text(90.5, 31.5, "Verteilungsbeschriftung", 9, bold=True)
-    _logo_or_name(s, d.company, 131, top, _LX1, 40.6)
+    _logo_or_name(s, d.company, 124, top, _LX1, 40.6)  # links davon endet „Verteilungsbeschriftung“ (≈ 122 mm)
     # Objekt / AG
     for y in (48.9, 56.5):
         s.h(_LX0, 112.8, y, 0.4)
@@ -405,7 +406,12 @@ def _proto_title(s: Sheet, d: ProtocolData, follow: bool, page: int, total: int,
     s.text(119.2, y_ag + 4.6, "Auftragnehmer", 9)
     s.h(_PX0, _PX1, y_obj, 0.6)
     s.text(14, y_obj + 4.2, "Objekt:", 9)
-    s.wrap(14, y_obj + 8.3, h.get("objekt", ""), 9, 102, lines=2)
+    obj, obj_addr = str(h.get("objekt", "") or ""), str(h.get("objekt_adresse", "") or "")
+    if obj_addr:  # Name neben der Beschriftung, Adresse darunter
+        s.text(27, y_obj + 4.2, obj, 9, maxw=90)
+        s.text(27, y_obj + 8.9, obj_addr, 9, maxw=90)
+    else:
+        s.wrap(14, y_obj + 8.3, obj, 9, 102, lines=2)
     s.h(_PX0, 118.4, y_anl, 0.6)
     s.text(14, y_anl + 3.4, "Anlage:", 9)
     s.cell(27, 118.4, y_anl, y_end, h.get("anlage", ""), 8.5)

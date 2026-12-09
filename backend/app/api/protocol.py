@@ -166,18 +166,27 @@ def inspection_full(db: Session, insp: Inspection, d: Distribution, acc: Project
         "summary": {"circuits": len(rows), "measured": measured, "fails": fails,
                     "problems": proto.header_problems(insp.header or {})},
         "limits": limits, "u0": u0,
+        "defaults": project_defaults(db, d, acc),
         "permissions": sorted(p.value for p in acc.perms),
     }
 
 
-def _default_header(d: Distribution, acc: ProjectAccess, user: User) -> dict:
+def project_defaults(db: Session, d: Distribution, acc: ProjectAccess) -> dict:
+    """Kopfdaten, die aus Projekt und Firma kommen (Vorbelegung und „Aus Projekt übernehmen“)."""
     p = acc.project
     addr = ", ".join(x for x in (p.street, " ".join(y for y in (p.zip_code, p.city) if y)) if x)
     cust_addr = ", ".join(x for x in (p.customer_street, " ".join(y for y in (p.customer_zip, p.customer_city) if y))
                           if x)
+    company = db.get(Company, d.company_id)
     return {
-        "auftrag_nr": p.number, "auftraggeber": ", ".join(x for x in (p.customer, cust_addr) if x),
-        "objekt": ", ".join(x for x in (p.name, addr) if x),
+        "auftrag_nr": p.number or "", "auftraggeber": ", ".join(x for x in (p.customer, cust_addr) if x),
+        "objekt": p.name or "", "objekt_adresse": addr, "beauftragter": company.name if company else "",
+    }
+
+
+def _default_header(db: Session, d: Distribution, acc: ProjectAccess, user: User) -> dict:
+    return {
+        **project_defaults(db, d, acc),
         "anlage": " – ".join(x for x in (d.name, d.location, d.room) if x),
         "pruefung_nach": ["vde0100_600"], "anlass": "neuanlage", "beginn": date.today().isoformat(),
         "pruefer": user.name if getattr(user, "name", "") else "", "netz_u": "230/400", "netzform": d.net_form.value,
@@ -244,7 +253,7 @@ def create_inspection(distribution_id: uuid.UUID, data: InspectionCreate, user: 
                       db: Session = Depends(get_db)) -> dict:
     d, acc = load_distribution(db, user, distribution_id)
     acc.require(Perm.MEASUREMENT_EDIT)
-    header = _default_header(d, acc, user)
+    header = _default_header(db, d, acc, user)
     if data.copy_from:
         src = db.get(Inspection, data.copy_from)
         if not src or src.distribution_id != d.id:

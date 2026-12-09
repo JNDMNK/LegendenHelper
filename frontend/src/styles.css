@@ -248,10 +248,10 @@ body.modal-open { overflow: hidden; }
 .icon-btn:disabled { opacity: 0.3; cursor: default; }
 .icon-btn.danger { color: var(--danger); }
 
-/* Spalten: Griff | FI | F | Bezeichnung | Typ | Char. | max. A | pol. | Aktionen */
+/* Spalten: Griff | FI | F | Bezeichnung | Typ | Char. | max. A | pol. | Leitung | Querschnitt | Aktionen */
 .lg-colhead, .lg-main {
   display: grid;
-  grid-template-columns: 36px 90px 90px minmax(160px, 1fr) 150px 70px 76px 82px 84px;
+  grid-template-columns: 36px 90px 90px minmax(160px, 1fr) 150px 70px 76px 82px 110px 100px 84px;
   gap: 4px;
   align-items: center;
 }
@@ -276,6 +276,7 @@ body.modal-open { overflow: hidden; }
 .lg-dragging { opacity: 0.35; }
 .lg-overlay { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); border-radius: 6px; cursor: grabbing; }
 .lg-hidden .lg-main { opacity: 0.5; }
+.lg-suggested input { font-style: italic; color: var(--muted); }
 .lg-badge { margin: 0 0 2px 40px; font-size: 0.75rem; color: var(--muted); font-style: italic; }
 .lg-details {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.5rem 0.75rem;
@@ -307,7 +308,7 @@ body.modal-open { overflow: hidden; }
 .history-changes ins { color: var(--ok); text-decoration: none; }
 
 @media (max-width: 1100px) and (min-width: 801px) {
-  .lg-colhead, .lg-main { grid-template-columns: 36px 70px 70px minmax(120px, 1fr) 120px 56px 64px 70px 84px; }
+  .lg-colhead, .lg-main { grid-template-columns: 32px 62px 62px minmax(110px, 1fr) 108px 52px 58px 62px 84px 76px 84px; }
 }
 
 /* Handy: jede Zeile als Karte */
@@ -321,6 +322,7 @@ body.modal-open { overflow: hidden; }
       "h bmk desc desc"
       "h fi type type"
       "h char in poles"
+      "h cable cable cs"
       "act act act act";
     gap: 6px;
   }
@@ -329,6 +331,7 @@ body.modal-open { overflow: hidden; }
   .lg-handle { height: 48px; width: 40px; }
   .c-bmk { grid-area: bmk; } .c-desc { grid-area: desc; } .c-fi { grid-area: fi; } .c-type { grid-area: type; }
   .c-char { grid-area: char; } .c-in { grid-area: in; } .c-poles { grid-area: poles; }
+  .c-cable { grid-area: cable; } .c-cs { grid-area: cs; }
   .lg-actions { grid-area: act; border-top: 1px solid #edf0f3; }
   .lg-row input, .lg-row select { padding: 0.65rem 0.6rem; }
   .lg-details { margin-left: 0; }

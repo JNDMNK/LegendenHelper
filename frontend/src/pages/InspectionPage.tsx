@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PdfButton } from "../components/PdfButton";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +7,7 @@ import { ConfirmModal } from "../components/Modal";
 import { ErrorBox } from "../components/Form";
 import { MeasureTable, QuickEntry, ToggleIO } from "../protocol/Measurements";
 import { SignatureModal } from "../protocol/SignaturePad";
-import { fieldLabels, summarize } from "../protocol/types";
+import { fieldLabels, fillFromDefaults, PROJECT_FIELDS, summarize } from "../protocol/types";
 import type { Definition, Header, Inspection } from "../protocol/types";
 import { InspectionCtl, useInspection } from "../protocol/useInspection";
 import { useAuth } from "../auth";
@@ -27,6 +27,17 @@ export default function InspectionPage() {
   const tabParam = params.get("tab");
   const def = useQuery({ queryKey: ["protocol-definition"], queryFn: () => api<Definition>("/api/protocol/definition"),
     staleTime: Infinity });
+
+  // leere Felder (Auftraggeber, Auftrag-Nr., Objekt + Adresse, Beauftragter) einmalig aus Projekt/Firma ergänzen
+  const filled = useRef<string | null>(null);
+  useEffect(() => {
+    const data = ctl.data;
+    if (!data || filled.current === data.id) return;
+    filled.current = data.id;
+    if (data.status === "abgeschlossen" || !data.permissions.includes("measurement.edit")) return;
+    const patch = fillFromDefaults(ctl.header, data.defaults);
+    if (Object.keys(patch).length) ctl.setHeader(patch);
+  }, [ctl.data, ctl.header, ctl.setHeader]);
 
   if (ctl.query.isLoading || def.isLoading) return <p>Lade …</p>;
   if (ctl.query.error || !ctl.data || !def.data) return <ErrorBox error={errorMessage(ctl.query.error ?? def.error)} />;
@@ -141,13 +152,28 @@ function HField({ ctl, k, label, readOnly, type = "text", wide, list }: {
 function HeaderTab({ ctl, def, readOnly }: { ctl: InspectionCtl; def: Definition; readOnly: boolean }) {
   const h = ctl.header;
   const std = h.pruefung_nach ?? [];
+  const defaults = ctl.data?.defaults;
+  const differs = !!defaults && PROJECT_FIELDS.some((k) => (defaults[k] ?? "") !== String(h[k] ?? ""));
   return (
     <section className="panel">
+      {!readOnly && defaults && (
+        <div className="panel-head">
+          <p className="muted small">
+            Auftraggeber, Auftrag-Nr. und Objekt kommen aus dem Projekt, der Beauftragte aus den Firmendaten.
+          </p>
+          <button className="btn btn-sm" disabled={!differs}
+            title="Auftraggeber, Auftrag-Nr., Objekt, Adresse und Beauftragten mit den aktuellen Projekt- und Firmendaten überschreiben"
+            onClick={() => ctl.setHeader(Object.fromEntries(PROJECT_FIELDS.map((k) => [k, defaults[k] ?? ""])))}>
+            Aus Projekt übernehmen
+          </button>
+        </div>
+      )}
       <div className="form-grid">
         <HField ctl={ctl} k="kunden_nr" label="Kunden-Nr." readOnly={readOnly} />
         <HField ctl={ctl} k="auftrag_nr" label="Auftrag-Nr." readOnly={readOnly} />
         <HField ctl={ctl} k="auftraggeber" label="Auftraggeber" readOnly={readOnly} wide />
         <HField ctl={ctl} k="objekt" label="Objekt" readOnly={readOnly} wide />
+        <HField ctl={ctl} k="objekt_adresse" label="Adresse des Objekts" readOnly={readOnly} wide />
         <HField ctl={ctl} k="anlage" label="Anlage" readOnly={readOnly} wide />
       </div>
       <h3 className="form-section">Prüfung nach</h3>

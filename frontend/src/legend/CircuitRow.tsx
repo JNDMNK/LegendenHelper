@@ -134,6 +134,23 @@ function CircuitRow({
             ))}
           </select>
         </Cell>
+        <Cell label="Leitung" className={`c-cable ${c.cable_suggested ? "lg-suggested" : ""}`}>
+          <input
+            value={c.cable_type}
+            title={c.cable_suggested ? "Leitung nur vorgeschlagen (Vorbelegung)" : undefined}
+            onChange={(e) => {
+              actions.update(c.id, "cable_type", e.target.value);
+              if (c.cable_suggested) actions.update(c.id, "cable_suggested", false);
+            }}
+            data-col="cable_type"
+            list="lg-cable-list"
+            {...common}
+          />
+        </Cell>
+        <Cell label="Querschnitt" className="c-cs">
+          <input value={c.cable_cross_section} onChange={set("cable_cross_section")} data-col="cable_cross_section"
+            list="lg-cs-list" {...common} />
+        </Cell>
         <div className="lg-actions">
           <button
             type="button"
@@ -188,20 +205,6 @@ function CircuitRow({
               </Cell>
             </>
           )}
-          <Cell label="Leitungstyp">
-            <input
-              value={c.cable_type}
-              onChange={(e) => {
-                actions.update(c.id, "cable_type", e.target.value);
-                if (c.cable_suggested) actions.update(c.id, "cable_suggested", false);
-              }}
-              list="lg-cable-list"
-              {...common}
-            />
-          </Cell>
-          <Cell label="Querschnitt">
-            <input value={c.cable_cross_section} onChange={set("cable_cross_section")} list="lg-cs-list" {...common} />
-          </Cell>
           <label className="lg-check">
             <input
               type="checkbox"

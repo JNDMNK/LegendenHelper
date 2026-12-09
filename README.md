@@ -287,7 +287,9 @@ Server umziehen oder als Kopie einspielen.
 **Legenden-Editor** (UV → „Legende“): Zeilen je Reihe/Hutschiene anlegen, duplizieren, löschen und per Drag & Drop
 sortieren (Maus, Touch über den Griff ⠿, Tastatur: Leertaste aufnehmen, Pfeile, Leertaste ablegen). Änderungen werden
 automatisch gespeichert. Der Verlauf zeigt, wer wann was geändert hat. „Enter“ springt in dasselbe Feld der
-nächsten Zeile.
+nächsten Zeile. **Leitungstyp und Querschnitt** stehen als eigene Spalten in jeder Zeile (auf dem Handy unten in der
+Karte); sie erscheinen im Prüfprotokoll unter „Typ“ und „Leiter“. Vorgeschlagene Leitungstypen (z. B. aus dem
+Import) sind kursiv und grau, bis sie bestätigt oder geändert werden. Weitere Felder (IΔn, RCD-Typ, Raum …) öffnet ▾.
 
 **StriePlan-Import** (Projekt → „Verteilerplan importieren“ oder UV → Kachel „Verteilerplan importieren“):
 
@@ -358,7 +360,9 @@ letzten Protokolls). Die Stromkreise kommen aus der Legende (ausgeblendete Zeile
   Alle Werte stellt der Firmen-Admin unter *Firma → Grenzwerte Messprotokoll* ein. Die Prüfung ist eine Hilfe und
   ersetzt nicht die Bewertung durch die Prüfperson.
 - **Kopfdaten, Besichtigen/Erproben, Potentialausgleich** wie in der Vorlage (i. O. / n. i. O., „Alle i. O.“).
-  Ein neues Protokoll öffnet mit den Kopfdaten. Die Netzform blendet die passende Spalte aus: bei TN-Netzen
+  Ein neues Protokoll öffnet mit den Kopfdaten. Auftraggeber, Auftrag-Nr. (= Projektnummer), Objekt und
+  Objektadresse kommen aus dem Projekt, der „Beauftragte des Auftraggebers“ aus den Firmendaten. Leere Felder werden
+  auch in bestehenden Entwürfen ergänzt; „Aus Projekt übernehmen“ setzt sie nach Änderungen am Projekt neu. Die Netzform blendet die passende Spalte aus: bei TN-Netzen
   „Netz L-N · TT-Netz“, bei TT „Schleife L-PE · TN-Netz“; IT zeigt beide.
 - **Messgeräte:** unter *Verwaltung → Messgeräte* legen Firmen-Admin und Projektleitung die Geräte der Firma an
   (Fabrikat, Typ, Seriennummer, „Kalibriert bis“, Bemerkung; nicht mehr genutzte als „ausgemustert“ markieren).
