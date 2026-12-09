@@ -368,6 +368,12 @@ Unraid: Tesseract ist im Image enthalten, es ist nichts zusätzlich zu installie
 
 ---
 
+## Helle und dunkle Ansicht
+
+Oben rechts schaltet ☾/☀ zwischen heller und dunkler Ansicht um. Unter *Mein Konto → Darstellung* gibt es zusätzlich
+„Wie System“ (folgt der Einstellung von Windows, macOS, Android oder iOS; Standard). Die Wahl gilt je Gerät bzw.
+Browser. PDFs, Unterschriftenfeld und Planvorschau bleiben immer hell.
+
 ## Messprotokoll
 
 UV → Kachel **„Messprotokoll“** → „Neues Protokoll“ (oder „Wiederholungsprüfung“: übernimmt die Kopfdaten des

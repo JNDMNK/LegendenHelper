@@ -5,6 +5,7 @@ import { UpdateBanner } from "./UpdateBanner";
 import { OfflineSync } from "../offline/OfflineSync";
 import { useAuth } from "../auth";
 import { ROLE_LABELS } from "../api";
+import { ThemeToggle } from "./ThemeToggle";
 
 export default function Layout() {
   const { user, logout, can } = useAuth();
@@ -29,6 +30,7 @@ export default function Layout() {
             {user?.company_name ? ` · ${user.company_name}` : ""}
           </span>
         </div>
+        <ThemeToggle />
       </header>
       <div className="body">
         <nav className={`sidebar ${open ? "open" : ""}`} onClick={() => setOpen(false)}>

@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { api, ApiError, ROLE_LABELS } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBox, Field, SuccessBox } from "../components/Form";
+import { ThemeSelect } from "../components/ThemeToggle";
 
 function PasswordSection() {
   const [current, setCurrent] = useState("");
@@ -129,6 +130,12 @@ export default function AccountPage() {
           <dt>Firma</dt>
           <dd>{user?.company_name ?? "—"}</dd>
         </dl>
+      </section>
+      <section className="panel">
+        <h2>Darstellung</h2>
+        <p className="muted small">Helle oder dunkle Ansicht für dieses Gerät. „Wie System“ folgt der Einstellung des
+          Betriebssystems. Auch über ☾/☀ oben rechts umschaltbar.</p>
+        <ThemeSelect />
       </section>
       <PasswordSection />
       <MfaSection />

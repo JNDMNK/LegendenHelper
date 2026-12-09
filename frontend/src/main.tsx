@@ -7,6 +7,9 @@ import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persist
 import { AuthProvider } from "./auth";
 import App from "./App";
 import "./styles.css";
+import { initTheme } from "./theme";
+
+initTheme();
 
 const queryClient = new QueryClient({
   // gcTime lang genug, damit offline gespeicherte Daten nicht vorzeitig verworfen werden
