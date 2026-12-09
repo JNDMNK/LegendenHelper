@@ -60,6 +60,34 @@ def test_rows_carry_page_and_position_for_review(result):
     assert xs == sorted(xs)
 
 
+def test_printed_landscape_plan_matches_upright():
+    """Über „Microsoft Print To PDF“ gedruckt: Querformat mit gedrehter Schrift liefert dieselben Zeilen."""
+    upright = _rows(D.parse_pdf_text(f.plan_pdf([f.sheet1()]), "a.pdf"))
+    printed = _rows(D.parse_pdf_text(f.plan_pdf([f.printed(f.sheet1())]), "a.pdf"))
+    assert upright.keys() == printed.keys()
+    for k, r in upright.items():
+        assert printed[k].fields() == r.fields(), k
+        assert printed[k].rail == r.rail and printed[k].category == r.category
+    # Markierung in der Prüfansicht liegt an derselben Stelle der (quer angezeigten) Seite
+    bx = printed["Q1"].raw["bbox"]
+    assert 0 <= bx[0] < bx[2] <= 1 and 0 <= bx[1] < bx[3] <= 1
+
+
+def test_printed_plan_with_upstream_fuse_crossref_and_title_block():
+    res = D.parse_pdf_text(f.plan_pdf([f.printed(f.sheet1()), f.printed(f.sheet_vorsicherung())]), "druck.pdf")
+    assert res.boards[0].name == "UV 7"  # „Gepr. von: HW  Verteilung: UV 7  Auf.-Nr.:“
+    rows = _rows(res)
+    assert "FI/2#2" not in rows  # ◇-Querverweis „FI/2“ über „S. 9/0“ ist kein zweiter FI
+    f11 = rows["F11"]
+    assert f11.rail == "FI/2" and f11.fields()["rcd_ref"] == "" and f11.fields()["description"] == "Vorsicherung FI/2"
+    assert (f11.fields()["characteristic"], f11.fields()["rated_current"]) == ("D02", "40")
+    fi = rows["FI/2"].fields()
+    assert fi["device_type"] == "RCD" and fi["description"] == ""  # Zielfeld gehört zur Vorsicherung
+    assert rows["1P1"].category == "messung"
+    f12 = rows["F12"].fields()
+    assert (f12["rcd_ref"], f12["description"], f12["cable_cross_section"]) == ("FI/2", "Steckdose Hof", "5x2,5")
+
+
 def test_pdf_without_text_layer_is_rejected_for_text_mode():
     with pytest.raises(ImportError_):
         D.parse_pdf_text(f.image_only_pdf(), "scan.pdf")

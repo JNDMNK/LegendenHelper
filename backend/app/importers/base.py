@@ -16,6 +16,7 @@ CATEGORY_LABELS = {
     "melde": "Meldeleuchten",
     "taster": "Taster / Bediengeräte",
     "klemme": "Klemmen",
+    "messung": "Messgeräte / Wandler",
     "sonstiges": "Sonstiges",
 }
 # Standard: nur Schutzorgane und Schalter sichtbar; Klemmen werden gar nicht übernommen

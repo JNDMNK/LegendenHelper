@@ -3,6 +3,9 @@
 Blatt 1 (PDF-Seite 2): waagerechte Gerätebeschriftung, Einspeisung + FI.
 Blatt 2 (PDF-Seite 3, /Rotate 90): senkrechte (gedrehte) Beschriftung, Abgangsverweis auf den FI von Blatt 1,
 Zielfeld über zwei Zeilen und eine über zwei Zeilen gesetzte FI/LS-Bemessung („B16/“ + „0,03“).
+
+``printed(page)`` gibt eine Seite so aus, wie „Microsoft Print To PDF“ einen Plan druckt: Querformat ohne /Rotate,
+der ganze Inhalt um 90° gedreht (die Kopfzeile „… Zielbezeichnung“ steht dann senkrecht).
 """
 from __future__ import annotations
 
@@ -12,6 +15,7 @@ W, H = 595, 842
 class _Page:
     def __init__(self, rotate: int = 0):
         self.rotate = rotate
+        self.printed = False
         self.ops: list[str] = []
 
     def text(self, x: float, y: float, s: str, size: float = 7, vertical: bool = False) -> None:
@@ -119,6 +123,40 @@ def cover() -> _Page:
     return p
 
 
+def printed(p: _Page) -> _Page:
+    p.printed = True
+    return p
+
+
+def sheet_vorsicherung() -> _Page:
+    """Vorsicherung und FI im selben Zielfeld, Querverweis-Symbol mit Kennung „FI/2“, Strommesser, quer gedruckter
+    Querschnitt, Schriftfeld mit mehreren „Schlüssel: Wert“-Paaren in einer Zeile."""
+    p = _Page()
+    _header(p, 3)
+    _ruler(p, {1: 44, 2: 300})
+    p.text(61, 150, "D02", 7)
+    p.text(61, 140, "40A", 7)
+    p.text(115, 172, "F11", 7)
+    _terminals(p, 105, 186, ["1", "3", "5"])
+    p.text(150, 180, "40/0,03", 7)
+    p.text(209, 192, "FI/2", 7)
+    _terminals(p, 199, 204, ["1", "3", "5", "N"])
+    _target(p, 182, "1", "Vorsicherung FI/2")
+    p.text(250, 214, "FI/2", 6, vertical=True)  # ◇-Querverweis
+    p.text(262, 210, "S.", 6, vertical=True)
+    p.text(262, 222, "9/0", 6, vertical=True)
+    p.text(150, 260, "1P1", 7)  # Strommesser
+    p.text(61, 330, "C16", 7)
+    p.text(115, 352, "F12", 7)
+    _terminals(p, 105, 366, ["1", "3", "5"])
+    _target(p, 350, "2", "Steckdose Hof")
+    p.text(364, 342, "5x2,5", 6, vertical=True)
+    for y, t in ((100, "Gepr."), (118, "von:"), (132, "HW"), (220, "Verteilung:"), (262, "UV"), (274, "7"),
+                 (330, "Auf.-Nr.:")):
+        p.text(30, y, t, 6, vertical=True)  # Schriftfeld: im gedruckten Querformat waagerecht
+    return p
+
+
 def plan_pdf(pages: list[_Page] | None = None) -> bytes:
     pages = pages if pages is not None else [cover(), sheet1(), sheet2()]
     objs: list[bytes] = []
@@ -132,10 +170,15 @@ def plan_pdf(pages: list[_Page] | None = None) -> bytes:
     font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
     kids = []
     for pg in pages:
-        stream = "\n".join(["0.5 w"] + pg.ops).encode("latin-1")
+        ops = ["0.5 w"] + pg.ops
+        box = (W, H)
+        if pg.printed:  # Querformat, Inhalt 90° im Uhrzeigersinn gedreht: (x, y) → (y, W − x)
+            ops = [f"q 0 -1 1 0 0 {W} cm"] + ops + ["Q"]
+            box = (H, W)
+        stream = "\n".join(ops).encode("latin-1")
         c = add(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
         rot = f" /Rotate {pg.rotate}" if pg.rotate else ""
-        kids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {W} {H}]{rot} "
+        kids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {box[0]} {box[1]}]{rot} "
                         f"/Resources << /Font << /F1 {font} 0 R >> >> /Contents {c} 0 R >>"))
     objs[1] = f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] /Count {len(kids)} >>".encode()
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")

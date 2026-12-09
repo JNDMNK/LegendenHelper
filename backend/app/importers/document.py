@@ -36,6 +36,7 @@ class Word:
     y1: float
     vertical: bool = False
     conf: float = 100.0
+    down: bool | None = None  # nur senkrecht: Text läuft von oben nach unten (None = unbekannt)
 
     @property
     def cx(self) -> float:
@@ -57,6 +58,7 @@ class PageWords:
     height: float
     rotation: int = 0  # Planrahmen → Anzeige: Drehung im Uhrzeigersinn (wie PDF /Rotate)
     words: list[Word] = field(default_factory=list)
+    upright_from: list[Word] | None = None  # Originalwörter, falls der Plan in den Planrahmen gedreht wurde
 
     def to_display(self, x0: float, y0: float, x1: float, y1: float) -> list[float]:
         """Rechteck im Planrahmen → normierte Koordinaten (0..1, y nach unten) im angezeigten Seitenbild."""
@@ -109,7 +111,8 @@ def pdf_words(data: bytes) -> list[PageWords]:
         def flush():
             nonlocal cur
             if cur and cur["t"].strip():
-                words.append(Word(cur["t"], *cur["box"], vertical=cur["v"]))
+                down = (cur["first"][1] + cur["first"][3]) > (cur["last"][1] + cur["last"][3]) if cur["v"] and len(cur["t"]) > 1 else None
+                words.append(Word(cur["t"], *cur["box"], vertical=cur["v"], down=down))
             cur = None
 
         for i in range(tp.count_chars()):
@@ -126,10 +129,30 @@ def pdf_words(data: bytes) -> list[PageWords]:
                 cur["last"] = (l, b, r, t)
             else:
                 flush()
-                cur = {"t": ch, "box": [l, b, r, t], "last": (l, b, r, t), "v": vert}
+                cur = {"t": ch, "box": [l, b, r, t], "first": (l, b, r, t), "last": (l, b, r, t), "v": vert}
         flush()
-        pages.append(PageWords(pi, w, h, rot, _dedupe(words)))
+        pages.append(_upright(PageWords(pi, w, h, rot, _dedupe(words))))
     return pages
+
+
+def _upright(page: PageWords) -> PageWords:
+    """Plan mit gedrehter Schrift (z. B. über „Microsoft Print To PDF“ gedruckt: Querformat ohne /Rotate) in den
+    Planrahmen drehen, sodass die Kopfzeile „… Zielbezeichnung“ waagerecht liegt."""
+    if any(not w.vertical and w.text.lower().startswith("zielbez") for w in page.words):
+        return page
+    head = next((w for w in page.words if w.vertical and w.down is not None and w.text.lower().startswith("zielbez")),
+                None)
+    if head is None:
+        return page
+    W, H = page.width, page.height
+    out = []
+    for w in page.words:
+        if head.down:  # 90° gegen den Uhrzeigersinn: (x, y) → (H − y, x)
+            box = (H - w.y1, w.x0, H - w.y0, w.x1)
+        else:  # 90° im Uhrzeigersinn: (x, y) → (y, W − x)
+            box = (w.y0, W - w.x1, w.y1, W - w.x0)
+        out.append(Word(w.text, *box, vertical=not w.vertical, conf=w.conf))
+    return PageWords(page.index, H, W, (page.rotation + (90 if head.down else 270)) % 360, out, page.words)
 
 
 def _adjacent(cur: dict, box: tuple, vert: bool) -> bool:
@@ -302,6 +325,7 @@ class _Dev:
     target: _Target | None = None
     poles: str = ""
     rail: str | None = None
+    upstream: bool = False  # Vorsicherung vor einem FI (kein „FI“-Bezug)
     fields: dict = field(default_factory=dict)
     category: str = "sonstiges"
 
@@ -449,12 +473,17 @@ def _targets(content: list[Word], ziel_x: float, str_x: float, qmm_x: float, hea
                 lines[-1].append(w)
             else:
                 lines.append([w])
-    side = [w for w in content if not w.vertical and qmm_x <= w.x0 < ziel_x]
+    # Querschnitt kann quer zur Zeile gedruckt sein („5x10“ unter den Klemmen)
+    side = [w for w in content if (not w.vertical or (w.x0 < str_x and _QMM.match(w.text.replace(" ", ""))))
+            and qmm_x <= w.x0 < ziel_x]
     out: list[_Target] = []
+    taken: set[int] = set()  # quer gedruckter Querschnitt gehört nur zur obersten Zeile, die er überdeckt
     for ln in sorted(lines, key=lambda ln: -ln[0].cy):
         cy = ln[0].cy
         h = max(w.h for w in ln)
-        same = [w for w in side if abs(w.cy - cy) < h * 0.8]
+        same = [w for w in side if abs(w.cy - cy) < h * 0.8
+                or (w.vertical and id(w) not in taken and w.y0 - 2 <= cy <= w.y1 + 2)]
+        taken.update(id(w) for w in same if w.vertical)
         nr = " ".join(w.text for w in same if w.x0 >= str_x)
         qm = " ".join(w.text for w in same if w.x0 < str_x)
         text = " ".join(w.text for w in ln)
@@ -495,6 +524,15 @@ def _box_gap(a: Word, b: Word) -> float:
     return gx + gy
 
 
+def _overlap_ratio(a: Word, b: Word) -> float:
+    """Überdeckung zweier Boxen quer zu ihrem Abstand (0..1, bezogen auf die kleinere Ausdehnung)."""
+    ox = min(a.x1, b.x1) - max(a.x0, b.x0)
+    oy = min(a.y1, b.y1) - max(a.y0, b.y0)
+    if ox >= oy:  # nebeneinander in y-Richtung → Überdeckung in x
+        return max(0.0, ox) / max(1e-6, min(a.x1 - a.x0, b.x1 - b.x0))
+    return max(0.0, oy) / max(1e-6, min(a.y1 - a.y0, b.y1 - b.y0))
+
+
 def _drop_ap_labels(devs: list[_Dev], aps: list) -> tuple[list[_Dev], list[str]]:
     """Beschriftungen von Abgangspunkten („FI1“ neben „S. 2/1“) sind keine eigenen Geräte."""
     out, labels = [], []
@@ -502,7 +540,9 @@ def _drop_ap_labels(devs: list[_Dev], aps: list) -> tuple[list[_Dev], list[str]]
         twin = any(o is not d and normalize_label(o.bmk) == normalize_label(d.bmk) and "/" in o.bmk and "/" not in d.bmk
                    for o in devs)
         near_ap = any(_box_gap(d.word, a[0]) < 18 for a in aps)
-        if twin or (near_ap and _letter(d.bmk) == "FI" and "/" not in d.bmk):
+        # Querverweis-Symbol (◇ mit Kennung) unmittelbar neben bzw. über „S. x/y“, Kanten fluchten
+        on_ap = any(_box_gap(d.word, a[0]) < 15 and _overlap_ratio(d.word, a[0]) > 0.5 for a in aps)
+        if twin or on_ap or (near_ap and _letter(d.bmk) == "FI" and "/" not in d.bmk):
             labels.append(d.bmk)
             continue
         out.append(d)
@@ -586,16 +626,33 @@ def _assign_rails(layouts: list[_PageLayout]) -> None:
                 feed = rcd.bmk
                 break
         feeds[lo.page.index] = feed
-    first = True
+    first, prev = True, None
     for lo in layouts:
         if not lo.devices:
             continue
-        cur = feeds.get(lo.page.index) or ("Einspeisung" if first else f"Seite {lo.page.index + 1}")
+        cur = feeds.get(lo.page.index)
+        if not cur:
+            if first:
+                cur = "Einspeisung"
+            elif prev and _letter(prev) != "FI" and not (lo.aps or any(_is_rcd(d) for d in lo.devices)):
+                cur = prev  # Fortsetzung der Sammelschiene ohne eigenen FI und ohne Verweis
+            else:
+                cur = f"Seite {lo.page.index + 1}"
         first = False
-        for d in sorted(lo.devices, key=lambda d: lo.pos(d.word)):
+        devs = sorted(lo.devices, key=lambda d: lo.pos(d.word))
+        for i, d in enumerate(devs):
             if _is_rcd(d):
                 cur = d.bmk
+                if any(o.upstream and o.rail == d.bmk for o in devs[:i]):
+                    d.target = None  # Zielfeld beschreibt die Vorsicherung („Vorsicherung FI/1“), nicht den FI
+            else:
+                # Vorsicherung eines FI: steht vor ihm im selben Zielfeld → gehört in seine Reihe, aber nicht hinter ihn
+                nxt = next((o for o in devs[i + 1:] if _is_rcd(o)), None)
+                if nxt and d.target is not None and nxt.target is d.target:
+                    d.rail, d.upstream = nxt.bmk, True
+                    continue
             d.rail = cur
+        prev = cur
 
 
 def _rcd_in_column(lo: _PageLayout, col: int) -> _Dev | None:
@@ -645,7 +702,7 @@ def _fill(d: _Dev) -> None:
     cat, kind = "sonstiges", "Sonstiges"
     if L == "X":
         cat, kind = "klemme", "Klemme"
-    elif any(s in low for s in ("überspann", "ueberspann", "ableiter", "spd")):
+    elif any(s in low for s in ("überspann", "ueberspann", "ableiter", "spd", "dehn")):
         cat, kind = "ueberspannung", "Überspannungsschutz"
     elif "rcbo" in r or (L == "FI" and "charcur" in r):
         cat, kind = "schutz", "RCBO"
@@ -687,9 +744,11 @@ def _fill(d: _Dev) -> None:
         cat, kind = "schalter", "Schütz"
     elif L == "H":
         cat = "melde"
+    elif L == "P":
+        cat, kind = "messung", "Sonstiges"
     elif L == "S":
         cat = "taster"
-    if d.rail and d.rail != d.bmk and kind not in ("RCD", "RCBO", "Klemme") and _letter(d.rail) in ("FI", "F") \
+    if d.rail and not d.upstream and d.rail != d.bmk and kind not in ("RCD", "RCBO", "Klemme") and _letter(d.rail) in ("FI", "F") \
             and not d.rail.startswith("Seite") and d.rail != "Einspeisung":
         f["rcd_ref"] = d.rail
     f["device_type"] = kind
@@ -702,7 +761,8 @@ def _document_meta(pages: list[PageWords]) -> dict:
             "projektnummer": "number", "ort": "place"}
     found: dict[str, str] = {}
     for p in pages[:3]:
-        hw = sorted((w for w in p.words if not w.vertical), key=lambda w: (-round(w.cy / 3), w.x0))
+        src = p.upright_from if p.upright_from is not None else p.words  # Schriftfeld ist nicht mitgedreht
+        hw = sorted((w for w in src if not w.vertical), key=lambda w: (-round(w.cy / 3), w.x0))
         lines: list[list[Word]] = []
         for w in hw:
             if lines and abs(lines[-1][-1].cy - w.cy) < 3:
@@ -711,12 +771,22 @@ def _document_meta(pages: list[PageWords]) -> dict:
                 lines.append([w])
         for ln in lines:
             ln.sort(key=lambda w: w.x0)
-            k = next((i for i, w in enumerate(ln[:3]) if w.text.endswith(":")), None)
-            if k is None or k + 1 >= len(ln):
-                continue
-            head = _join_line(ln[:k + 1]).rstrip(":").lower()
-            if head in keys:
-                found.setdefault(keys[head], _join_line(ln[k + 1:]))
+            # Schriftfelder haben mehrere „Schlüssel: Wert“-Paare in einer Zeile („Gepr. von: HW  Verteilung: UV 2“)
+            for k, w in enumerate(ln):
+                if not w.text.endswith(":") or k + 1 >= len(ln):
+                    continue
+                head = next((h for j in range(max(0, k - 2), k + 1)
+                             if (h := _join_line(ln[j:k + 1]).rstrip(":").lower()) in keys), None)
+                if head is None:
+                    continue
+                size = max(w.y1 - w.y0, 4)
+                val = [ln[k + 1]]
+                for nx in ln[k + 2:]:
+                    if nx.text.endswith(":") or nx.x0 - val[-1].x1 > size * 2.5:
+                        break
+                    val.append(nx)
+                if val[0].x0 - w.x1 <= size * 15:
+                    found.setdefault(keys[head], _join_line(val))
     project = {k: v for k, v in found.items() if k in ("customer", "name", "number", "place")}
     return {"board": found.get("board", ""), "project": project}
 

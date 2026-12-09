@@ -346,6 +346,15 @@ korrigiert, ergänzt oder gelöscht werden; unsichere Erkennungen (OCR-Konfidenz
 Erst nach dem Speichern geht es wie beim StriePlan-Import weiter (Abgleich, Optionen, Übernehmen). Das Original wird
 auch hier als Version an der UV abgelegt.
 
+Hinweise zur PDF-Textebene:
+- Auch Pläne, die über einen PDF-Drucker (z. B. „Microsoft Print To PDF“) ausgegeben wurden, werden erkannt. Dort liegt
+  die Seite im Querformat und die Schrift ist gedreht; die App dreht die Seite intern zurück. Verteiler-, Projektname
+  und Projekt-Nr. kommen aus dem Schriftfeld („Verteilung:“, „Projekt:“, „Projekt-Nr.:“).
+- Eine Vorsicherung, die im selben Zielfeld wie ein FI steht („Vorsicherung FI/1“), kommt in dessen Reihe vor den FI,
+  ohne FI-Bezug. Querverweis-Symbole (◇ „FI/1“ über „S. 3/8“) sind keine eigenen Geräte.
+- Strommesser und Wandler (Kennung P…) landen in der Kategorie „Messgeräte / Wandler“ und werden standardmäßig nicht
+  übernommen.
+
 **KI-Auswertung einschalten** (Firmen-Admin → Firma → „Import“):
 1. Bei Anthropic ein API-Konto anlegen und einen API-Schlüssel erzeugen (console.anthropic.com).
 2. Schlüssel eintragen, Modell wählen, „KI-Auswertung verwenden“ einschalten, speichern.
