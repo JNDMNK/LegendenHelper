@@ -5,15 +5,19 @@ import re
 import uuid
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.permissions import Perm
+from ..core.ratelimit import RateLimiter
+from ..core.types import Email
 from ..db import get_db
-from ..models import Circuit, Company, Distribution, Project, Rail, User
+from ..models import Circuit, Company, Customer, Distribution, Inspection, Project, Rail, User
 from ..services import pdf
 from ..services.audit import audit
+from ..services.mail import Attachment, MailError, mail_enabled, send_document_mail
 from ..services.files import company_template_dir
 from .deps import current_user, load_distribution
 from .protocol import _load as load_inspection
@@ -77,12 +81,7 @@ def _legend_rows(db: Session, d: Distribution) -> list[dict]:
     return rows
 
 
-@router.get("/distributions/{distribution_id}/legend.pdf")
-def legend_pdf(distribution_id: uuid.UUID, download: bool = False, user: User = Depends(current_user),
-               db: Session = Depends(get_db)) -> Response:
-    d, acc = load_distribution(db, user, distribution_id)
-    acc.require(Perm.PDF_EXPORT)
-    p: Project = acc.project
+def _legend_document(db: Session, d: Distribution, p: Project) -> tuple[bytes, str, int]:
     data = pdf.LegendData(
         company=_company_info(db.get(Company, d.company_id)),
         objekt=p.name, objekt_adresse=_addr(p.street, p.zip_code, p.city),
@@ -91,11 +90,19 @@ def legend_pdf(distribution_id: uuid.UUID, download: bool = False, user: User = 
         standort=d.location, raum=d.room, monteur=d.legend_installer, datum=pdf._ddmmyyyy(d.legend_date),
         bemerkung=d.notes or "", rows=_legend_rows(db, d),
     )
-    out = pdf.render_legend(data)
+    return pdf.render_legend(data), _filename("Legende", p.number, d.name), len(data.rows)
+
+
+@router.get("/distributions/{distribution_id}/legend.pdf")
+def legend_pdf(distribution_id: uuid.UUID, download: bool = False, user: User = Depends(current_user),
+               db: Session = Depends(get_db)) -> Response:
+    d, acc = load_distribution(db, user, distribution_id)
+    acc.require(Perm.PDF_EXPORT)
+    out, filename, n = _legend_document(db, d, acc.project)
     audit(db, "export.legend_pdf", user=user, company_id=d.company_id, entity_type="distribution", entity_id=d.id,
-          details={"rows": len(data.rows)})
+          details={"rows": n})
     db.commit()
-    return _pdf_response(out, _filename("Legende", p.number, d.name), download)
+    return _pdf_response(out, filename, download)
 
 
 def _art(c: dict) -> str:
@@ -109,11 +116,7 @@ def _v(row: dict, key: str) -> str:
     return row["values"].get(key) or row["derived"].get(key) or ""
 
 
-@router.get("/inspections/{inspection_id}/protocol.pdf")
-def protocol_pdf(inspection_id: uuid.UUID, download: bool = False, user: User = Depends(current_user),
-                 db: Session = Depends(get_db)) -> Response:
-    insp, d, acc = load_inspection(db, user, inspection_id)
-    acc.require(Perm.PDF_EXPORT)
+def _protocol_document(db: Session, insp: Inspection, d: Distribution, acc) -> tuple[bytes, str]:
     full = inspection_full(db, insp, d, acc)
     rows = []
     for i, r in enumerate(full["rows"], start=1):
@@ -139,8 +142,128 @@ def protocol_pdf(inspection_id: uuid.UUID, download: bool = False, user: User = 
     company = db.get(Company, d.company_id)
     data = pdf.ProtocolData(company=_company_info(company), number=insp.number, header=full["header"], uv=d.name,
                             rows=rows, signatures=insp.signatures or {}, closed=insp.status == "abgeschlossen")
-    out = pdf.render_protocol(data)
+    return pdf.render_protocol(data), _filename("Pruefprotokoll", insp.number, d.name)
+
+
+@router.get("/inspections/{inspection_id}/protocol.pdf")
+def protocol_pdf(inspection_id: uuid.UUID, download: bool = False, user: User = Depends(current_user),
+                 db: Session = Depends(get_db)) -> Response:
+    insp, d, acc = load_inspection(db, user, inspection_id)
+    acc.require(Perm.PDF_EXPORT)
+    out, filename = _protocol_document(db, insp, d, acc)
     audit(db, "export.protocol_pdf", user=user, company_id=d.company_id, entity_type="inspection", entity_id=insp.id,
           details={"number": insp.number})
     db.commit()
-    return _pdf_response(out, _filename("Pruefprotokoll", insp.number, d.name), download)
+    return _pdf_response(out, filename, download)
+
+
+# ---------------------------------------------------------------- E-Mail-Versand
+
+mail_limiter = RateLimiter(30, 3600)  # je Nutzer und Stunde
+
+
+class MailIn(BaseModel):
+    to: list[Email] = Field(min_length=1, max_length=10)
+    cc: list[Email] = Field(default_factory=list, max_length=10)
+    subject: str = Field(min_length=1, max_length=200)
+    message: str = Field("", max_length=10000)
+    copy_to_me: bool = False
+    attach_legend: bool = False  # nur beim Prüfprotokoll: Legende zusätzlich anhängen
+
+
+def _signature(user: User, company: Company | None) -> str:
+    lines = [user.name or user.email]
+    if company:
+        lines.append(company.name)
+        addr = ", ".join(x for x in (company.street, " ".join(y for y in (company.zip_code, company.city) if y)) if x)
+        lines += [x for x in (addr, company.phone and f"Tel. {company.phone}", company.email, company.website) if x]
+    return "\n".join(lines)
+
+
+def _salutation(db: Session, p: Project) -> tuple[str, str]:
+    """(Empfänger-Vorschlag, Anrede) aus dem verknüpften Kunden."""
+    cust = db.get(Customer, p.customer_id) if p.customer_id else None
+    if cust and cust.company_id == p.company_id:
+        return cust.email, f"Guten Tag {cust.contact}," if cust.contact else "Sehr geehrte Damen und Herren,"
+    return "", "Sehr geehrte Damen und Herren,"
+
+
+def _mail_defaults(db: Session, user: User, p: Project, company: Company | None, subject: str, what: str) -> dict:
+    to, hello = _salutation(db, p)
+    objekt = f" für das Objekt „{p.name}“" if p.name else ""
+    body = f"{hello}\n\nanbei erhalten Sie {what}{objekt}.\n\nMit freundlichen Grüßen\n{_signature(user, company)}\n"
+    return {"enabled": mail_enabled(), "to": [to] if to else [], "subject": subject, "message": body,
+            "reply_to": user.email, "from_name": company.name if company else ""}
+
+
+def _send(db: Session, user: User, company: Company | None, data: MailIn, attachments: list[Attachment],
+          action: str, entity_type: str, entity_id: uuid.UUID) -> dict:
+    key = str(user.id)
+    if mail_limiter.is_blocked(key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            f"Zu viele E-Mails. Bitte in {mail_limiter.retry_after(key) // 60 + 1} Minuten erneut versuchen.")
+    cc = [x for x in dict.fromkeys(data.cc + ([user.email] if data.copy_to_me else [])) if x not in data.to]
+    try:
+        send_document_mail(to=list(dict.fromkeys(data.to)), cc=cc, subject=data.subject.strip(), body=data.message,
+                           attachments=attachments, sender_name=company.name if company else "", reply_to=user.email)
+    except MailError as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE if not mail_enabled() else status.HTTP_502_BAD_GATEWAY,
+                            str(e)) from e
+    mail_limiter.hit(key)
+    audit(db, action, user=user, company_id=company.id if company else None, entity_type=entity_type,
+          entity_id=entity_id, details={"to": data.to, "cc": cc, "subject": data.subject,
+                                        "attachments": [a.filename for a in attachments]})
+    db.commit()
+    return {"sent": True, "to": data.to, "cc": cc, "attachments": [a.filename for a in attachments]}
+
+
+@router.get("/distributions/{distribution_id}/legend/mail")
+def legend_mail_defaults(distribution_id: uuid.UUID, user: User = Depends(current_user),
+                         db: Session = Depends(get_db)) -> dict:
+    d, acc = load_distribution(db, user, distribution_id)
+    acc.require(Perm.PDF_EXPORT)
+    p: Project = acc.project
+    subject = " – ".join(x for x in (f"Legende {d.name}", p.name) if x)
+    out = _mail_defaults(db, user, p, db.get(Company, d.company_id), subject,
+                         f"die Legende der Unterverteilung „{d.name}“")
+    out["attachments"] = [_filename("Legende", p.number, d.name)]
+    return out
+
+
+@router.post("/distributions/{distribution_id}/legend/mail")
+def legend_mail(distribution_id: uuid.UUID, data: MailIn, user: User = Depends(current_user),
+                db: Session = Depends(get_db)) -> dict:
+    d, acc = load_distribution(db, user, distribution_id)
+    acc.require(Perm.PDF_EXPORT)
+    out, filename, _ = _legend_document(db, d, acc.project)
+    return _send(db, user, db.get(Company, d.company_id), data, [Attachment(filename, out)],
+                 "export.legend_mail", "distribution", d.id)
+
+
+@router.get("/inspections/{inspection_id}/protocol/mail")
+def protocol_mail_defaults(inspection_id: uuid.UUID, user: User = Depends(current_user),
+                           db: Session = Depends(get_db)) -> dict:
+    insp, d, acc = load_inspection(db, user, inspection_id)
+    acc.require(Perm.PDF_EXPORT)
+    p: Project = acc.project
+    subject = " – ".join(x for x in (f"Prüfprotokoll {insp.number}", d.name, p.name) if x)
+    what = f"das Prüfprotokoll Nr. {insp.number} der Unterverteilung „{d.name}“"
+    out = _mail_defaults(db, user, p, db.get(Company, d.company_id), subject, what)
+    out["attachments"] = [_filename("Pruefprotokoll", insp.number, d.name)]
+    out["legend_attachment"] = _filename("Legende", p.number, d.name)
+    out["closed"] = insp.status == "abgeschlossen"
+    return out
+
+
+@router.post("/inspections/{inspection_id}/protocol/mail")
+def protocol_mail(inspection_id: uuid.UUID, data: MailIn, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)) -> dict:
+    insp, d, acc = load_inspection(db, user, inspection_id)
+    acc.require(Perm.PDF_EXPORT)
+    out, filename = _protocol_document(db, insp, d, acc)
+    attachments = [Attachment(filename, out)]
+    if data.attach_legend:
+        leg, leg_name, _ = _legend_document(db, d, acc.project)
+        attachments.append(Attachment(leg_name, leg))
+    return _send(db, user, db.get(Company, d.company_id), data, attachments,
+                 "export.protocol_mail", "inspection", insp.id)

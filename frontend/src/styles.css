@@ -573,3 +573,5 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 @media (min-width: 1600px) {
   .mt-desc { max-width: 420px; }
 }
+.mail-form textarea { font-family: inherit; line-height: 1.45; }
+.mail-meta { margin-top: 0.75rem; overflow-wrap: anywhere; }

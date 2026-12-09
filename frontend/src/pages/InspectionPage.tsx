@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PdfButton } from "../components/PdfButton";
+import { MailButton } from "../components/MailButton";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorMessage, formatDateTime } from "../api";
 import { ConfirmModal } from "../components/Modal";
@@ -71,6 +72,7 @@ export default function InspectionPage() {
           </span>
           <PdfButton href={`/api/inspections/${insp.id}/protocol.pdf`} flush={ctl.flushAll}
             label={closed ? "Protokoll als PDF" : "PDF-Vorschau (Entwurf)"} />
+          <MailButton endpoint={`/api/inspections/${insp.id}/protocol/mail`} flush={ctl.flushAll} />
         </div>
       </div>
       <ErrorBox error={ctl.error} />

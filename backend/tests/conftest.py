@@ -56,6 +56,8 @@ def _clean():
     eng.dispose()
     login_limiter.reset()
     reset_limiter.reset()
+    from app.api.export import mail_limiter
+    mail_limiter.reset()
     yield
 
 

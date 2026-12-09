@@ -412,6 +412,22 @@ DIN A4 hochformat mit Firmenname und Logo (*Firma → Logo*) und den Kopfdaten a
 - Offene Änderungen werden vor dem Export gespeichert. Jeder Export steht im Audit-Log.
 - Exportieren dürfen alle Rollen mit Leserecht im Projekt (auch „Leser“).
 
+### Per E-Mail versenden
+
+Neben den PDF-Knöpfen in der Legende und im Prüfprotokoll gibt es **„✉ Per E-Mail“**. Der Dialog ist vorausgefüllt:
+
+- **An:** E-Mail-Adresse des verknüpften Kunden aus der Kundendatenbank (änderbar; mehrere Adressen mit Komma, max. 10).
+- **Kopie (CC)** und **„Kopie an mich“** (Standard: an).
+- **Betreff und Nachricht** mit Anrede (Ansprechpartner des Kunden), UV, Objekt und Signatur aus Name des Nutzers und
+  Firmendaten (Adresse, Telefon, E-Mail, Website). Alles frei änderbar.
+- Beim Prüfprotokoll optional **„Legende der UV zusätzlich anhängen“**. Ist das Protokoll noch nicht abgeschlossen,
+  weist der Dialog darauf hin, dass der Entwurf versendet wird.
+
+Offene Änderungen werden vor dem Versand gespeichert. Absender ist `SMTP_FROM` mit dem Firmennamen als Anzeigename,
+**Antworten gehen an den sendenden Nutzer** (Reply-To). Versenden darf, wer PDFs exportieren darf; pro Nutzer höchstens
+30 E-Mails pro Stunde. Jeder Versand steht mit Empfängern und Anhängen im Audit-Log. Voraussetzung sind die
+SMTP-Angaben in der `.env` (siehe `.env.example`); ohne sie zeigt der Dialog einen Hinweis und sendet nicht.
+
 ## Offline-Erfassung
 
 Für Keller, Technikräume und Baustellen ohne Netz:

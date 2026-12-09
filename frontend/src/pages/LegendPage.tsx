@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { PdfButton } from "../components/PdfButton";
+import { MailButton } from "../components/MailButton";
 import { useQuery } from "@tanstack/react-query";
 import {
   closestCorners,
@@ -162,6 +163,7 @@ function LegendEditor({ data }: { data: LegendData }) {
             Verlauf
           </button>
           <PdfButton href={`/api/distributions/${d.id}/legend.pdf`} flush={ed.flushAll} label="Legende als PDF" />
+          <MailButton endpoint={`/api/distributions/${d.id}/legend/mail`} flush={ed.flushAll} />
           {canEdit && (
             <button className="btn" onClick={() => void ed.addRail()}>
               + Reihe
