@@ -67,7 +67,7 @@ export interface InspectionBrief {
 export interface Inspection extends InspectionBrief {
   header: Header;
   signatures: Record<string, Signature>;
-  distribution: { id: string; name: string; project_id: string; project_name: string; net_form: string };
+  distribution: { id: string; name: string; project_id: string; project_name: string; net_form: string; company_id: string };
   rows: ProtoRow[];
   summary: { circuits: number; measured: number; fails: number; problems: string[] };
   limits: Record<string, unknown>;

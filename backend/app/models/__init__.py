@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -332,7 +333,22 @@ class AuditLog(Base):
 
 # Tabellen mit company_id, die per RLS geschützt werden
 TENANT_TABLES = ["projects", "project_members", "distributions", "rails", "circuits", "change_log", "inspections",
-                 "measurements"]
+                 "measurements", "measuring_devices"]
+
+
+class MeasuringDevice(TimestampMixin, Base):
+    """Messgerät der Firma; wird im Prüfprotokoll unter „Verwendete Messgeräte“ ausgewählt."""
+
+    __tablename__ = "measuring_devices"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    manufacturer: Mapped[str] = mapped_column(String(100))  # Fabrikat
+    model: Mapped[str] = mapped_column(String(100))  # Typ
+    serial_number: Mapped[str] = mapped_column(String(100), default="")
+    calibrated_until: Mapped[date | None] = mapped_column(Date)  # nächste Kalibrierung fällig
+    note: Mapped[str] = mapped_column(String(500), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class ImportFile(Base):

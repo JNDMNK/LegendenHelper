@@ -11,6 +11,7 @@ import { fieldLabels, summarize } from "../protocol/types";
 import type { Definition, Header, Inspection } from "../protocol/types";
 import { InspectionCtl, useInspection } from "../protocol/useInspection";
 import { useAuth } from "../auth";
+import { Device, deviceLabel, formatDate, useDevices } from "../devices";
 
 const TABS = [
   { key: "kopf", label: "Kopfdaten" },
@@ -184,13 +185,89 @@ function HeaderTab({ ctl, def, readOnly }: { ctl: InspectionCtl; def: Definition
         <HField ctl={ctl} k="netzbetreiber" label="Netzbetreiber" readOnly={readOnly} />
       </div>
       <h3 className="form-section">Verwendete Messgeräte (nach VDE 0100-600)</h3>
-      <div className="form-grid">
-        <HField ctl={ctl} k="geraet1_fabrikat" label="Fabrikat" readOnly={readOnly} />
-        <HField ctl={ctl} k="geraet1_typ" label="Typ" readOnly={readOnly} />
-        <HField ctl={ctl} k="geraet2_fabrikat" label="Fabrikat (2. Gerät)" readOnly={readOnly} />
-        <HField ctl={ctl} k="geraet2_typ" label="Typ (2. Gerät)" readOnly={readOnly} />
-      </div>
+      <DeviceSlots ctl={ctl} companyId={ctl.data?.distribution.company_id} readOnly={readOnly} />
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- Verwendete Messgeräte
+function DeviceSlots({ ctl, companyId, readOnly }: { ctl: InspectionCtl; companyId?: string; readOnly: boolean }) {
+  const devices = useDevices(companyId);
+  const items = devices.data?.items ?? [];
+  const canManage = !!devices.data?.can_edit;
+  if (devices.isLoading) return <p className="muted small">Lade Messgeräte …</p>;
+  return (
+    <>
+      <div className="device-grid">
+        <DeviceSlot ctl={ctl} n={1} items={items} readOnly={readOnly} />
+        <DeviceSlot ctl={ctl} n={2} items={items} readOnly={readOnly} />
+      </div>
+      {items.length === 0 && (
+        <p className="muted small">
+          Noch keine Messgeräte hinterlegt.
+          {canManage && <> Geräte lassen sich unter <Link to="/verwaltung/messgeraete">Verwaltung › Messgeräte</Link> anlegen und
+            hier dann auswählen.</>}
+        </p>
+      )}
+    </>
+  );
+}
+
+const FREE = "__frei";
+
+function DeviceSlot({ ctl, n, items, readOnly }: { ctl: InspectionCtl; n: 1 | 2; items: Device[]; readOnly: boolean }) {
+  const h = ctl.header as Header;
+  const kId = `geraet${n}_id`, kFab = `geraet${n}_fabrikat`, kTyp = `geraet${n}_typ`;
+  const id = String(h[kId] ?? "");
+  const fab = String(h[kFab] ?? ""), typ = String(h[kTyp] ?? "");
+  const selected = items.find((d) => d.id === id);
+  const [free, setFree] = useState(!selected && !!(fab || typ));
+  const options = items.filter((d) => d.active || d.id === id);
+  const value = selected && !free ? id : free || fab || typ ? FREE : "";
+  const showText = items.length === 0 || value === FREE;
+  const suffix = n === 2 ? " (2. Gerät)" : "";
+
+  function choose(v: string) {
+    if (v === FREE) {
+      setFree(true);
+      ctl.setHeader({ [kId]: "" });
+      return;
+    }
+    setFree(false);
+    const d = items.find((x) => x.id === v);
+    ctl.setHeader(d ? { [kId]: d.id, [kFab]: d.manufacturer, [kTyp]: d.model } : { [kId]: "", [kFab]: "", [kTyp]: "" });
+  }
+
+  return (
+    <div className="device-slot">
+      {items.length > 0 && (
+        <label className="field">
+          <span className="field-label">Messgerät{n === 2 ? " 2" : " 1"}</span>
+          <select disabled={readOnly} value={value} onChange={(e) => choose(e.target.value)}>
+            <option value="">— kein Gerät —</option>
+            {options.map((d) => (
+              <option key={d.id} value={d.id}>
+                {deviceLabel(d)}{d.calibration_due ? " – Kalibrierung abgelaufen" : ""}{d.active ? "" : " (ausgemustert)"}
+              </option>
+            ))}
+            <option value={FREE}>Anderes Gerät (frei eingeben) …</option>
+          </select>
+          {selected && !free && (
+            <span className={`field-hint ${selected.calibration_due ? "err-text" : ""}`}>
+              {selected.calibrated_until
+                ? `${selected.calibration_due ? "Kalibrierung abgelaufen am" : "kalibriert bis"} ${formatDate(selected.calibrated_until)}`
+                : "kein Kalibrierdatum hinterlegt"}
+            </span>
+          )}
+        </label>
+      )}
+      {showText && (
+        <div className="device-free">
+          <HField ctl={ctl} k={kFab} label={`Fabrikat${suffix}`} readOnly={readOnly} />
+          <HField ctl={ctl} k={kTyp} label={`Typ${suffix}`} readOnly={readOnly} />
+        </div>
+      )}
+    </div>
   );
 }
 

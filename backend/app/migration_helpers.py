@@ -35,6 +35,10 @@ POLICIES_0004: dict[str, str] = {
     "measurements": f"{_BYPASS} OR company_id = {_TENANT}",
 }
 
+POLICIES_0005: dict[str, str] = {
+    "measuring_devices": f"{_BYPASS} OR company_id = {_TENANT}",
+}
+
 
 def ensure_role(op) -> None:
     op.execute(

@@ -2,13 +2,24 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 from sqlalchemy import func, select
 
 from ..config import get_settings
 from ..core.security import hash_password
 from ..db import system_session
-from ..models import Company, CompanyRole, Distribution, NetForm, Project, ProjectMember, ProjectRole, User
+from ..models import (
+    Company,
+    CompanyRole,
+    Distribution,
+    MeasuringDevice,
+    NetForm,
+    Project,
+    ProjectMember,
+    ProjectRole,
+    User,
+)
 
 log = logging.getLogger("legendenhelper.bootstrap")
 
@@ -93,6 +104,12 @@ def seed_demo(legend: bool = True) -> bool:
             room="Technikraum 0.12", feed="NYY-J 5x16 aus HV", net_form=NetForm.TN_S,
         )
         db.add(dist)
+        db.add_all([
+            MeasuringDevice(company_id=company.id, manufacturer="Musterwerk", model="Installationstester IT-1",
+                            serial_number="IT1-000123", calibrated_until=date(date.today().year + 1, 3, 31)),
+            MeasuringDevice(company_id=company.id, manufacturer="Musterwerk", model="Drehfeldanzeiger DF-2",
+                            serial_number="DF2-004711"),
+        ])
         db.flush()
         if legend:
             _seed_legend(db, dist)

@@ -110,6 +110,9 @@ export default function CompaniesPage() {
                   <Link className="btn btn-sm" to={`/verwaltung/firma?firma=${c.id}`}>
                     Firmendaten
                   </Link>
+                  <Link className="btn btn-sm" to={`/verwaltung/messgeraete?firma=${c.id}`}>
+                    Messgeräte
+                  </Link>
                   <Link className="btn btn-sm" to={`/verwaltung/audit?firma=${c.id}`}>
                     Audit
                   </Link>

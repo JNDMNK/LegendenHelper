@@ -266,7 +266,7 @@ Server umziehen oder als Kopie einspielen.
 
 - **Inhalt:** Projekte mit Verteilungen, Reihen, Stromkreisen, Prüfprotokollen (inkl. Unterschriften und
   Abschluss-Stand), Messwerten, Änderungsverlauf und den Original-Plandateien der Importe. Der Firmenexport enthält
-  zusätzlich Firmendaten, Logo, Einstellungen (Grenzwerte, Leitungs-Vorbelegung) und die Nutzerliste.
+  zusätzlich Firmendaten, Logo, Einstellungen (Grenzwerte, Leitungs-Vorbelegung), Messgeräte und die Nutzerliste.
 - **Nicht enthalten:** Passwörter, 2FA-Schlüssel, der KI-API-Schlüssel und das Audit-Log.
 - **Beim Import** bekommen alle Datensätze neue IDs. Ein Archiv kann also mehrfach eingespielt werden, ohne etwas zu
   überschreiben. Gibt es in der Zielfirma schon ein Projekt mit gleichem Namen und gleicher Nummer, wird der Name
@@ -358,6 +358,13 @@ letzten Protokolls). Die Stromkreise kommen aus der Legende (ausgeblendete Zeile
   Alle Werte stellt der Firmen-Admin unter *Firma → Grenzwerte Messprotokoll* ein. Die Prüfung ist eine Hilfe und
   ersetzt nicht die Bewertung durch die Prüfperson.
 - **Kopfdaten, Besichtigen/Erproben, Potentialausgleich** wie in der Vorlage (i. O. / n. i. O., „Alle i. O.“).
+  Ein neues Protokoll öffnet mit den Kopfdaten. Die Netzform blendet die passende Spalte aus: bei TN-Netzen
+  „Netz L-N · TT-Netz“, bei TT „Schleife L-PE · TN-Netz“; IT zeigt beide.
+- **Messgeräte:** unter *Verwaltung → Messgeräte* legen Firmen-Admin und Projektleitung die Geräte der Firma an
+  (Fabrikat, Typ, Seriennummer, „Kalibriert bis“, Bemerkung; nicht mehr genutzte als „ausgemustert“ markieren).
+  In den Kopfdaten werden Messgerät 1 und 2 per Auswahlliste gesetzt; Geräte mit abgelaufener Kalibrierung sind
+  markiert. Fabrikat und Typ werden ins Protokoll übernommen, spätere Änderungen am Gerät ändern bestehende
+  Protokolle nicht. „Anderes Gerät“ erlaubt freie Eingabe (z. B. Leihgerät).
 - **Ergebnis & Unterschrift:** Prüfergebnis, Plakette, nächster Termin, Erklärung der Prüfperson; Unterschrift von
   Prüfer und Auftraggeber mit Finger/Stift. „Abschließen“ (braucht Ergebnis, Erklärung und Prüfer-Unterschrift)
   sperrt das Protokoll und friert den Stand der Stromkreise ein. Wieder öffnen kann nur die Projektleitung; die
@@ -405,8 +412,8 @@ Für Keller, Technikräume und Baustellen ohne Netz:
 | Rolle | Darf |
 |---|---|
 | **Superadmin** | alles, in allen Firmen; Firmen anlegen und deaktivieren |
-| **Firmen-Admin** | Nutzer verwalten, Firmendaten und Vorlagen pflegen, Audit-Log einsehen, alle Projekte der Firma inkl. Löschen |
-| **Projektleiter** | Projekte anlegen; alle Projekte der Firma bearbeiten, UVs anlegen, Nutzer zuweisen |
+| **Firmen-Admin** | Nutzer verwalten, Firmendaten, Vorlagen und Messgeräte pflegen, Audit-Log einsehen, alle Projekte der Firma inkl. Löschen |
+| **Projektleiter** | Projekte anlegen; alle Projekte der Firma bearbeiten, UVs anlegen, Nutzer zuweisen, Messgeräte verwalten |
 | **Monteur/Prüfer** | nur zugewiesene Projekte: Legende bearbeiten, importieren, messen, unterschreiben |
 | **Leser** | nur zugewiesene Projekte: ansehen und PDFs herunterladen |
 

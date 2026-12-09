@@ -71,5 +71,6 @@ def test_superadmin_everything():
 
 def test_company_perms():
     assert Perm.COMPANY_USERS in company_permissions(u(CompanyRole.admin))
-    assert company_permissions(u(CompanyRole.projektleiter)) == {Perm.PROJECT_CREATE}
+    assert company_permissions(u(CompanyRole.projektleiter)) == {Perm.PROJECT_CREATE, Perm.DEVICES_EDIT}
     assert company_permissions(u(CompanyRole.monteur)) == set()
+    assert Perm.DEVICES_EDIT in company_permissions(u(CompanyRole.admin))

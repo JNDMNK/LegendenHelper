@@ -22,10 +22,10 @@ import secrets
 import uuid
 import zipfile
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import DateTime, Integer, select
+from sqlalchemy import Date, DateTime, Integer, select
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Session
@@ -41,6 +41,7 @@ from ..models import (
     ImportFile,
     Inspection,
     Measurement,
+    MeasuringDevice,
     Project,
     ProjectMember,
     Rail,
@@ -62,6 +63,7 @@ _STORED_NAME = re.compile(r"^[0-9a-f]{32}(\.[a-z0-9][a-z0-9-]{0,11})?$")
 
 # Reihenfolge = Einfügereihenfolge; je Tabelle: Fremdschlüssel auf andere Datensätze und auf Nutzer
 _TABLES: list[tuple[str, type, dict[str, str], list[str]]] = [
+    ("measuring_devices", MeasuringDevice, {}, []),  # nur im Firmenexport
     ("projects", Project, {}, ["created_by_id"]),
     ("project_members", ProjectMember, {"project_id": "projects"}, ["user_id"]),
     ("distributions", Distribution, {"project_id": "projects"}, []),
@@ -88,7 +90,7 @@ class BackupError(ValueError):
 def _enc(v: Any) -> Any:
     if isinstance(v, uuid.UUID):
         return str(v)
-    if isinstance(v, datetime):
+    if isinstance(v, (datetime, date)):
         return v.isoformat()
     if isinstance(v, enum.Enum):
         return v.value
@@ -112,6 +114,8 @@ def _dec(col, v: Any) -> Any:
         return t.enum_class(v)
     if isinstance(t, DateTime):
         return datetime.fromisoformat(str(v))
+    if isinstance(t, Date):
+        return date.fromisoformat(str(v)[:10])
     if isinstance(t, Integer):
         return int(v)
     return v
@@ -130,7 +134,7 @@ def _remap_ids(v: Any, ids: dict[str, uuid.UUID]) -> Any:
 
 
 # ---------------------------------------------------------------- Export
-def _collect(db: Session, project_ids: list[uuid.UUID]) -> dict[str, list]:
+def _collect(db: Session, project_ids: list[uuid.UUID], company_id: uuid.UUID | None = None) -> dict[str, list]:
     def q(model, col, values):
         return list(db.scalars(select(model).where(col.in_(values)))) if values else []
 
@@ -139,7 +143,10 @@ def _collect(db: Session, project_ids: list[uuid.UUID]) -> dict[str, list]:
     dist_ids = [d.id for d in dists]
     inspections = q(Inspection, Inspection.distribution_id, dist_ids)
     imports = q(ImportFile, ImportFile.project_id, project_ids)
+    devices = (list(db.scalars(select(MeasuringDevice).where(MeasuringDevice.company_id == company_id)))
+               if company_id else [])
     return {
+        "measuring_devices": devices,
         "projects": projects,
         "project_members": q(ProjectMember, ProjectMember.project_id, project_ids),
         "distributions": dists,
@@ -158,7 +165,7 @@ def _user_out(u: User) -> dict:
 
 
 def build_archive(db: Session, company: Company, project_ids: list[uuid.UUID], kind: str, exported_by: str) -> bytes:
-    rows = _collect(db, project_ids)
+    rows = _collect(db, project_ids, company.id if kind == "company" else None)
     if kind == "company":
         users = list(db.scalars(select(User).where(User.company_id == company.id, User.is_superadmin.is_(False))))
     else:  # nur Nutzer, auf die verwiesen wird (für die Zuordnung per E-Mail)
@@ -300,7 +307,7 @@ def _user_map(db: Session, arc: Archive, company_id: uuid.UUID, create: bool, re
 
 
 def _insert_rows(db: Session, arc: Archive, company_id: uuid.UUID, users: dict[str, uuid.UUID],
-                 rep: ImportReport) -> None:
+                 rep: ImportReport, skip: frozenset[str] = frozenset()) -> None:
     ids: dict[str, uuid.UUID] = {}
     # zuerst allen Datensätzen neue IDs geben, damit Verweise in JSON-Feldern umgeschrieben werden können
     for name, *_ in _TABLES:
@@ -309,6 +316,8 @@ def _insert_rows(db: Session, arc: Archive, company_id: uuid.UUID, users: dict[s
                 ids[str(r["id"])] = uuid.uuid4()
     stored: dict[str, str] = {}
     for name, model, fks, ufks in _TABLES:
+        if name in skip:
+            continue
         cols = {c.key: c for c in model.__table__.columns}
         n = 0
         for r in arc.data.get(name, []):
@@ -371,7 +380,8 @@ def _insert_rows(db: Session, arc: Archive, company_id: uuid.UUID, users: dict[s
 def import_project_archive(db: Session, arc: Archive, company_id: uuid.UUID) -> ImportReport:
     rep = ImportReport(company_id=company_id)
     users = _user_map(db, arc, company_id, create=False, rep=rep)
-    _insert_rows(db, arc, company_id, users, rep)
+    # Messgeräte gehören der Firma, nicht dem Projekt (Protokolle tragen Fabrikat/Typ als Text)
+    _insert_rows(db, arc, company_id, users, rep, skip=frozenset({"measuring_devices"}))
     return rep
 
 

@@ -16,6 +16,7 @@ import UsersPage from "./pages/admin/UsersPage";
 import CompanyPage from "./pages/admin/CompanyPage";
 import CompaniesPage from "./pages/admin/CompaniesPage";
 import AuditPage from "./pages/admin/AuditPage";
+import DevicesPage from "./pages/admin/DevicesPage";
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
@@ -53,6 +54,7 @@ export default function App() {
         <Route path="/protokolle/:id" element={<InspectionPage />} />
         <Route path="/verwaltung/nutzer" element={<RequirePerm perm="company.users"><UsersPage /></RequirePerm>} />
         <Route path="/verwaltung/firma" element={<RequirePerm perm="company.settings"><CompanyPage /></RequirePerm>} />
+        <Route path="/verwaltung/messgeraete" element={<RequirePerm perm="devices.edit"><DevicesPage /></RequirePerm>} />
         <Route path="/verwaltung/audit" element={<RequirePerm perm="company.audit"><AuditPage /></RequirePerm>} />
         <Route path="/verwaltung/firmen" element={<RequirePerm perm="instance.admin"><CompaniesPage /></RequirePerm>} />
       </Route>
