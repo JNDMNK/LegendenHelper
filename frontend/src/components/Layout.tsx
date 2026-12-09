@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { UpdateBanner } from "./UpdateBanner";
 import { OfflineSync } from "../offline/OfflineSync";
 import { useAuth } from "../auth";
@@ -10,6 +11,7 @@ import { ThemeToggle } from "./ThemeToggle";
 export default function Layout() {
   const { user, logout, can } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const roleLabel = user?.is_superadmin ? "Superadmin" : ROLE_LABELS[user?.role ?? ""];
 
@@ -58,7 +60,9 @@ export default function Layout() {
         </nav>
         <main className="content">
           <OfflineSync />
-          <Outlet />
+          <ErrorBoundary resetKey={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
         <UpdateBanner />
       </div>

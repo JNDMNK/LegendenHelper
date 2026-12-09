@@ -238,8 +238,13 @@ function ImportWizard({ importId, preferredUv, onReset }: { importId: string; pr
   >(null);
 
   // Vorbelegung: bekannte Zuordnung, sonst neue UV; von einer UV aus aufgerufen -> diese UV
+  // Auch neu belegen, wenn eine erneute Auswertung andere Verteiler liefert (z. B. anderer Name per OCR) –
+  // sonst zeigt die Auswahl auf Verteiler, die es nicht mehr gibt.
+  const boardSig = detail.data?.status === "ready" ? detail.data.boards.map((b) => b.key).join("\u0000") : "";
   useEffect(() => {
-    if (!detail.data || detail.data.status !== "ready" || !options.data || Object.keys(choices).length) return;
+    if (!detail.data || detail.data.status !== "ready" || !options.data) return;
+    const keys = Object.keys(choices);
+    if (keys.length && detail.data.boards.every((b) => b.key in choices) && keys.length === detail.data.boards.length) return;
     const d = detail.data;
     const init: Record<string, BoardChoice> = {};
     const single = d.boards.length === 1;
@@ -257,7 +262,7 @@ function ImportWizard({ importId, preferredUv, onReset }: { importId: string; pr
     }
     setChoices(init);
     setActive(d.boards.find((b) => init[b.key].selected)?.key ?? d.boards[0]?.key ?? null);
-  }, [detail.data, options.data, preferredUv, choices]);
+  }, [detail.data, options.data, preferredUv, choices, boardSig]);
 
   if (detail.isLoading || options.isLoading) return <p>Lade …</p>;
   if (detail.error || !detail.data) return <div className="alert alert-error">{(detail.error as Error)?.message}</div>;
@@ -341,6 +346,7 @@ function ImportWizard({ importId, preferredUv, onReset }: { importId: string; pr
   }
   const set = (key: string, patch: Partial<BoardChoice>) => setChoices((c) => ({ ...c, [key]: { ...c[key], ...patch } }));
   const selected = d.boards.filter((b) => choices[b.key]?.selected);
+  const activeBoard = active ? d.boards.find((b) => b.key === active) : undefined;
 
   async function apply() {
     setApplying(true);
@@ -463,14 +469,14 @@ function ImportWizard({ importId, preferredUv, onReset }: { importId: string; pr
         </div>
       </section>
 
-      {active && choices[active] && options.data && (
+      {activeBoard && choices[activeBoard.key] && options.data && (
         <BoardReview
-          key={active + choices[active].target}
+          key={activeBoard.key + choices[activeBoard.key].target}
           importId={importId}
-          board={d.boards.find((b) => b.key === active)!}
-          choice={choices[active]}
+          board={activeBoard}
+          choice={choices[activeBoard.key]}
           options={options.data}
-          onChange={(p) => set(active, p)}
+          onChange={(p) => set(activeBoard.key, p)}
         />
       )}
 
