@@ -141,6 +141,24 @@ class PasswordResetToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class Customer(TimestampMixin, Base):
+    """Kunde der Firma (Auftraggeber); Projekte übernehmen die Daten als Kopie und behalten den Verweis."""
+
+    __tablename__ = "customers"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    customer_number: Mapped[str] = mapped_column(String(50), default="")
+    street: Mapped[str] = mapped_column(String(200), default="")
+    zip_code: Mapped[str] = mapped_column(String(20), default="")
+    city: Mapped[str] = mapped_column(String(100), default="")
+    contact: Mapped[str] = mapped_column(String(200), default="")
+    phone: Mapped[str] = mapped_column(String(50), default="")
+    email: Mapped[str] = mapped_column(String(254), default="")
+    note: Mapped[str] = mapped_column(String(1000), default="")
+
+
 class Project(TimestampMixin, Base):
     __tablename__ = "projects"
 
@@ -148,6 +166,8 @@ class Project(TimestampMixin, Base):
     company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(200))
     number: Mapped[str] = mapped_column(String(50), default="")
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id", ondelete="SET NULL"), index=True)
+    customer_number: Mapped[str] = mapped_column(String(50), default="")  # Kunden-Nr. (Stand beim Übernehmen)
     customer: Mapped[str] = mapped_column(String(200), default="")
     customer_street: Mapped[str] = mapped_column(String(200), default="")
     customer_zip: Mapped[str] = mapped_column(String(20), default="")
@@ -333,7 +353,7 @@ class AuditLog(Base):
 
 # Tabellen mit company_id, die per RLS geschützt werden
 TENANT_TABLES = ["projects", "project_members", "distributions", "rails", "circuits", "change_log", "inspections",
-                 "measurements", "measuring_devices"]
+                 "measurements", "measuring_devices", "customers"]
 
 
 class MeasuringDevice(TimestampMixin, Base):

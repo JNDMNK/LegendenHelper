@@ -36,6 +36,7 @@ from ..models import (
     Circuit,
     Company,
     CompanyRole,
+    Customer,
     Distribution,
     ImportApplication,
     ImportFile,
@@ -64,7 +65,8 @@ _STORED_NAME = re.compile(r"^[0-9a-f]{32}(\.[a-z0-9][a-z0-9-]{0,11})?$")
 # Reihenfolge = Einfügereihenfolge; je Tabelle: Fremdschlüssel auf andere Datensätze und auf Nutzer
 _TABLES: list[tuple[str, type, dict[str, str], list[str]]] = [
     ("measuring_devices", MeasuringDevice, {}, []),  # nur im Firmenexport
-    ("projects", Project, {}, ["created_by_id"]),
+    ("customers", Customer, {}, []),  # nur im Firmenexport; Projekte behalten ihre Kundendaten als Kopie
+    ("projects", Project, {"customer_id": "customers"}, ["created_by_id"]),
     ("project_members", ProjectMember, {"project_id": "projects"}, ["user_id"]),
     ("distributions", Distribution, {"project_id": "projects"}, []),
     ("rails", Rail, {"distribution_id": "distributions"}, []),
@@ -145,8 +147,10 @@ def _collect(db: Session, project_ids: list[uuid.UUID], company_id: uuid.UUID | 
     imports = q(ImportFile, ImportFile.project_id, project_ids)
     devices = (list(db.scalars(select(MeasuringDevice).where(MeasuringDevice.company_id == company_id)))
                if company_id else [])
+    customers = list(db.scalars(select(Customer).where(Customer.company_id == company_id))) if company_id else []
     return {
         "measuring_devices": devices,
+        "customers": customers,
         "projects": projects,
         "project_members": q(ProjectMember, ProjectMember.project_id, project_ids),
         "distributions": dists,
@@ -311,6 +315,8 @@ def _insert_rows(db: Session, arc: Archive, company_id: uuid.UUID, users: dict[s
     ids: dict[str, uuid.UUID] = {}
     # zuerst allen Datensätzen neue IDs geben, damit Verweise in JSON-Feldern umgeschrieben werden können
     for name, *_ in _TABLES:
+        if name in skip:
+            continue  # übersprungene Datensätze bekommen keine ID, Verweise darauf entfallen
         for r in arc.data.get(name, []):
             if isinstance(r, dict) and r.get("id") and name != "change_log":
                 ids[str(r["id"])] = uuid.uuid4()
@@ -380,8 +386,8 @@ def _insert_rows(db: Session, arc: Archive, company_id: uuid.UUID, users: dict[s
 def import_project_archive(db: Session, arc: Archive, company_id: uuid.UUID) -> ImportReport:
     rep = ImportReport(company_id=company_id)
     users = _user_map(db, arc, company_id, create=False, rep=rep)
-    # Messgeräte gehören der Firma, nicht dem Projekt (Protokolle tragen Fabrikat/Typ als Text)
-    _insert_rows(db, arc, company_id, users, rep, skip=frozenset({"measuring_devices"}))
+    # Messgeräte und Kunden gehören der Firma, nicht dem Projekt (Protokolle tragen Fabrikat/Typ als Text)
+    _insert_rows(db, arc, company_id, users, rep, skip=frozenset({"measuring_devices", "customers"}))
     return rep
 
 

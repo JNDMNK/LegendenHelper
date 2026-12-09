@@ -35,10 +35,11 @@ export default function Layout() {
           <NavLink to="/" end>
             Projekte
           </NavLink>
-          {(can("company.users") || can("devices.edit") || can("instance.admin")) && <div className="nav-section">Verwaltung</div>}
+          {(can("company.users") || can("devices.edit") || can("customers.edit") || can("instance.admin")) && <div className="nav-section">Verwaltung</div>}
           {can("instance.admin") && <NavLink to="/verwaltung/firmen">Firmen</NavLink>}
           {can("company.users") && !user?.is_superadmin && <NavLink to="/verwaltung/nutzer">Nutzer</NavLink>}
           {can("company.settings") && !user?.is_superadmin && <NavLink to="/verwaltung/firma">Firmendaten</NavLink>}
+          {can("customers.edit") && !user?.is_superadmin && <NavLink to="/verwaltung/kunden">Kunden</NavLink>}
           {can("devices.edit") && !user?.is_superadmin && <NavLink to="/verwaltung/messgeraete">Messgeräte</NavLink>}
           {can("company.audit") && <NavLink to="/verwaltung/audit">Audit-Log</NavLink>}
           <div className="nav-section">Persönlich</div>

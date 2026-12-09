@@ -36,6 +36,7 @@ class Perm(str, Enum):
     COMPANY_AUDIT = "company.audit"
     COMPANY_EXPORT = "company.export"
     DEVICES_EDIT = "devices.edit"
+    CUSTOMERS_EDIT = "customers.edit"
     # Instanz
     INSTANCE_ADMIN = "instance.admin"
 
@@ -66,8 +67,9 @@ _COMPANY_PERMS: dict[CompanyRole, set[Perm]] = {
         Perm.COMPANY_AUDIT,
         Perm.COMPANY_EXPORT,
         Perm.DEVICES_EDIT,
+        Perm.CUSTOMERS_EDIT,
     },
-    CompanyRole.projektleiter: {Perm.PROJECT_CREATE, Perm.DEVICES_EDIT},
+    CompanyRole.projektleiter: {Perm.PROJECT_CREATE, Perm.DEVICES_EDIT, Perm.CUSTOMERS_EDIT},
     CompanyRole.monteur: set(),
     CompanyRole.leser: set(),
 }

@@ -161,7 +161,7 @@ export function summarize(rows: ProtoRow[]) {
 }
 
 /** Felder, die aus Projekt bzw. Firma vorbelegt werden. */
-export const PROJECT_FIELDS = ["auftrag_nr", "auftraggeber", "objekt", "objekt_adresse", "beauftragter"] as const;
+export const PROJECT_FIELDS = ["kunden_nr", "auftrag_nr", "auftraggeber", "objekt", "objekt_adresse", "beauftragter"] as const;
 
 /**
  * Leere Kopffelder aus den Projekt-/Firmendaten ergänzen. Ältere Protokolle hatten Objekt und Adresse in einem
@@ -171,7 +171,7 @@ export function fillFromDefaults(h: Header, def: Record<string, string> | undefi
   const patch: Header = {};
   if (!def) return patch;
   const val = (k: string) => String(h[k] ?? "").trim();
-  for (const k of ["auftrag_nr", "auftraggeber", "beauftragter", "objekt"]) if (!val(k) && def[k]) patch[k] = def[k];
+  for (const k of ["kunden_nr", "auftrag_nr", "auftraggeber", "beauftragter", "objekt"]) if (!val(k) && def[k]) patch[k] = def[k];
   if (!val("objekt_adresse") && def.objekt_adresse) {
     const obj = val("objekt");
     if (obj && obj === [def.objekt, def.objekt_adresse].filter(Boolean).join(", ")) {

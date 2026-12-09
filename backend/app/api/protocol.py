@@ -179,7 +179,7 @@ def project_defaults(db: Session, d: Distribution, acc: ProjectAccess) -> dict:
                           if x)
     company = db.get(Company, d.company_id)
     return {
-        "auftrag_nr": p.number or "", "auftraggeber": ", ".join(x for x in (p.customer, cust_addr) if x),
+        "kunden_nr": p.customer_number or "", "auftrag_nr": p.number or "", "auftraggeber": ", ".join(x for x in (p.customer, cust_addr) if x),
         "objekt": p.name or "", "objekt_adresse": addr, "beauftragter": company.name if company else "",
     }
 

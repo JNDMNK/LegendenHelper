@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 
 from ..core.permissions import Perm, effective_project_role, has_company_perm, sees_all_company_projects
 from ..db import get_db
-from ..models import Distribution, NetForm, Project, ProjectMember, ProjectRole, ProjectStatus, User
+from ..models import Customer, Distribution, NetForm, Project, ProjectMember, ProjectRole, ProjectStatus, User
 from ..services.audit import audit
+from .customers import get_customer
 from .deps import ProjectAccess, client_ip, current_user, load_distribution, project_access
 
 router = APIRouter(prefix="/api", tags=["projekte"])
@@ -21,6 +22,8 @@ router = APIRouter(prefix="/api", tags=["projekte"])
 class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     number: str = Field("", max_length=50)
+    customer_id: uuid.UUID | None = None
+    customer_number: str = Field("", max_length=50)
     customer: str = Field("", max_length=200)
     customer_street: str = ""
     customer_zip: str = ""
@@ -30,11 +33,14 @@ class ProjectIn(BaseModel):
     city: str = ""
     status: ProjectStatus = ProjectStatus.in_arbeit
     notes: str = ""
+    save_customer: bool = False  # Kundendaten als neuen Kunden in der Kundendatenbank anlegen
 
 
 class ProjectUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=200)
     number: str | None = Field(None, max_length=50)
+    customer_id: uuid.UUID | None = None
+    customer_number: str | None = Field(None, max_length=50)
     customer: str | None = None
     customer_street: str | None = None
     customer_zip: str | None = None
@@ -44,6 +50,7 @@ class ProjectUpdate(BaseModel):
     city: str | None = None
     status: ProjectStatus | None = None
     notes: str | None = None
+    save_customer: bool = False
 
 
 class MemberIn(BaseModel):
@@ -79,6 +86,8 @@ def project_out(p: Project, role: str | None = None, dist_count: int | None = No
         "company_id": str(p.company_id),
         "name": p.name,
         "number": p.number,
+        "customer_id": str(p.customer_id) if p.customer_id else None,
+        "customer_number": p.customer_number,
         "customer": p.customer,
         "customer_street": p.customer_street,
         "customer_zip": p.customer_zip,
@@ -113,8 +122,23 @@ def distribution_out(d: Distribution) -> dict:
     }
 
 
+def _link_customer(db: Session, user: User, p: Project, save: bool) -> None:
+    """Verweis auf einen Kunden prüfen bzw. aus den Projektangaben einen neuen Kunden anlegen."""
+    if p.customer_id:
+        get_customer(db, p.company_id, p.customer_id)  # gehört zur Firma?
+    elif save and p.customer.strip() and has_company_perm(user, Perm.CUSTOMERS_EDIT):
+        c = Customer(company_id=p.company_id, name=p.customer.strip()[:200], customer_number=p.customer_number,
+                     street=p.customer_street[:200], zip_code=p.customer_zip[:20], city=p.customer_city[:100])
+        db.add(c)
+        db.flush()
+        p.customer_id = c.id
+        audit(db, "customer.created", user=user, company_id=p.company_id, entity_type="customer", entity_id=c.id,
+              details={"name": c.name, "from_project": str(p.id)})
+
+
 def _dumpable(changes: dict) -> dict:
-    return {k: (v.value if hasattr(v, "value") else v) for k, v in changes.items()}
+    return {k: (v.value if hasattr(v, "value") else str(v) if isinstance(v, uuid.UUID) else v)
+            for k, v in changes.items()}
 
 
 # ---------------------------------------------------------------- Projekte
@@ -149,9 +173,10 @@ def create_project(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Superadmins legen Projekte nur über eine Firma an.")
     if not has_company_perm(user, Perm.PROJECT_CREATE):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung, Projekte anzulegen.")
-    p = Project(company_id=user.company_id, created_by_id=user.id, **data.model_dump())
+    p = Project(company_id=user.company_id, created_by_id=user.id, **data.model_dump(exclude={"save_customer"}))
     db.add(p)
     db.flush()
+    _link_customer(db, user, p, data.save_customer)
     db.add(ProjectMember(company_id=p.company_id, project_id=p.id, user_id=user.id, role=ProjectRole.projektleiter))
     audit(db, "project.created", user=user, entity_type="project", entity_id=p.id, details={"name": p.name},
           ip=client_ip(request))
@@ -172,9 +197,10 @@ def update_project(
     data: ProjectUpdate, request: Request, acc: ProjectAccess = Depends(project_access), db: Session = Depends(get_db)
 ) -> dict:
     acc.require(Perm.PROJECT_EDIT)
-    changes = data.model_dump(exclude_unset=True)
+    changes = data.model_dump(exclude_unset=True, exclude={"save_customer"})
     for k, v in changes.items():
         setattr(acc.project, k, v)
+    _link_customer(db, acc.user, acc.project, data.save_customer)
     audit(db, "project.updated", user=acc.user, company_id=acc.project.company_id, entity_type="project",
           entity_id=acc.project.id, details=_dumpable(changes), ip=client_ip(request))
     db.commit()

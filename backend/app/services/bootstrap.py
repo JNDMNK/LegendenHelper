@@ -12,6 +12,7 @@ from ..db import system_session
 from ..models import (
     Company,
     CompanyRole,
+    Customer,
     Distribution,
     MeasuringDevice,
     NetForm,
@@ -75,8 +76,15 @@ def seed_demo(legend: bool = True) -> bool:
             db.add(u)
             users[role] = u
         db.flush()
+        customer = Customer(company_id=company.id, name="Muster Immobilien GmbH", customer_number="K-1001",
+                            street="Hauptstraße 10", zip_code="12345", city="Musterstadt", contact="Frau Beispiel",
+                            phone="01234 98765-0", email="verwaltung@muster-immobilien.local")
+        db.add(customer)
+        db.flush()
         project = Project(
             company_id=company.id,
+            customer_id=customer.id,
+            customer_number="K-1001",
             name="Neubau Bürogebäude Musterstraße",
             number="2026-001",
             customer="Muster Immobilien GmbH",

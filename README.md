@@ -17,10 +17,11 @@ Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Lege
 4. [Erster Login](#erster-login)
 5. [Update](#update)
 6. [Backup und Wiederherstellung](#backup-und-wiederherstellung)
-6a. [Legende und StriePlan-Import](#legende-und-strieplan-import)
-6b. [Messprotokoll](#messprotokoll)
-6c. [PDF-Export](#pdf-export)
-6d. [Offline-Erfassung](#offline-erfassung)
+6a. [Kundendatenbank](#kundendatenbank)
+6b. [Legende und StriePlan-Import](#legende-und-strieplan-import)
+6c. [Messprotokoll](#messprotokoll)
+6d. [PDF-Export](#pdf-export)
+6e. [Offline-Erfassung](#offline-erfassung)
 7. [Rollen und Berechtigungen](#rollen-und-berechtigungen)
 8. [Sicherheit](#sicherheit)
 9. [Build-Pipeline (GitHub Actions)](#build-pipeline-github-actions)
@@ -266,7 +267,7 @@ Server umziehen oder als Kopie einspielen.
 
 - **Inhalt:** Projekte mit Verteilungen, Reihen, Stromkreisen, Prüfprotokollen (inkl. Unterschriften und
   Abschluss-Stand), Messwerten, Änderungsverlauf und den Original-Plandateien der Importe. Der Firmenexport enthält
-  zusätzlich Firmendaten, Logo, Einstellungen (Grenzwerte, Leitungs-Vorbelegung), Messgeräte und die Nutzerliste.
+  zusätzlich Firmendaten, Logo, Einstellungen (Grenzwerte, Leitungs-Vorbelegung), Kunden, Messgeräte und die Nutzerliste.
 - **Nicht enthalten:** Passwörter, 2FA-Schlüssel, der KI-API-Schlüssel und das Audit-Log.
 - **Beim Import** bekommen alle Datensätze neue IDs. Ein Archiv kann also mehrfach eingespielt werden, ohne etwas zu
   überschreiben. Gibt es in der Zielfirma schon ein Projekt mit gleichem Namen und gleicher Nummer, wird der Name
@@ -281,6 +282,20 @@ Server umziehen oder als Kopie einspielen.
 - Archive aus einer neueren Programmversion werden abgelehnt. Erst LegendenHelper aktualisieren, dann importieren.
 
 ---
+
+## Kundendatenbank
+
+Unter *Verwaltung → Kunden* legen Firmen-Admin und Projektleitung Kunden einmal an (Name, Kunden-Nr., Adresse,
+Ansprechpartner, Telefon, E-Mail, Bemerkung). Beim **Anlegen oder Bearbeiten eines Projekts** genügt es, im Feld
+„Kunde“ ein paar Buchstaben (Name, Kunden-Nr., Ort oder Ansprechpartner) zu tippen und den Vorschlag zu wählen –
+Name, Kunden-Nr. und Adresse werden übernommen und das Projekt ist mit dem Kunden verknüpft. Ein noch unbekannter
+Kunde wird beim Speichern des Projekts automatisch in die Kundendatenbank aufgenommen (Häkchen „Als neuen Kunden …
+speichern“).
+
+- Das Projekt behält eine eigene Kopie der Kundendaten. Wird ein Kunde geändert, lassen sich die Änderungen auf
+  Wunsch in alle verknüpften Projekte übernehmen. Löschen eines Kunden entfernt nur die Verknüpfung.
+- Die Kunden-Nr. erscheint im Prüfprotokoll unter „Kunden Nr.“.
+- Kunden sind im Firmenexport enthalten, nicht im Projektexport.
 
 ## Legende und StriePlan-Import
 
@@ -360,7 +375,7 @@ letzten Protokolls). Die Stromkreise kommen aus der Legende (ausgeblendete Zeile
   Alle Werte stellt der Firmen-Admin unter *Firma → Grenzwerte Messprotokoll* ein. Die Prüfung ist eine Hilfe und
   ersetzt nicht die Bewertung durch die Prüfperson.
 - **Kopfdaten, Besichtigen/Erproben, Potentialausgleich** wie in der Vorlage (i. O. / n. i. O., „Alle i. O.“).
-  Ein neues Protokoll öffnet mit den Kopfdaten. Auftraggeber, Auftrag-Nr. (= Projektnummer), Objekt und
+  Ein neues Protokoll öffnet mit den Kopfdaten. Kunden-Nr., Auftraggeber, Auftrag-Nr. (= Projektnummer), Objekt und
   Objektadresse kommen aus dem Projekt, der „Beauftragte des Auftraggebers“ aus den Firmendaten. Leere Felder werden
   auch in bestehenden Entwürfen ergänzt; „Aus Projekt übernehmen“ setzt sie nach Änderungen am Projekt neu. Die Netzform blendet die passende Spalte aus: bei TN-Netzen
   „Netz L-N · TT-Netz“, bei TT „Schleife L-PE · TN-Netz“; IT zeigt beide.
@@ -416,8 +431,8 @@ Für Keller, Technikräume und Baustellen ohne Netz:
 | Rolle | Darf |
 |---|---|
 | **Superadmin** | alles, in allen Firmen; Firmen anlegen und deaktivieren |
-| **Firmen-Admin** | Nutzer verwalten, Firmendaten, Vorlagen und Messgeräte pflegen, Audit-Log einsehen, alle Projekte der Firma inkl. Löschen |
-| **Projektleiter** | Projekte anlegen; alle Projekte der Firma bearbeiten, UVs anlegen, Nutzer zuweisen, Messgeräte verwalten |
+| **Firmen-Admin** | Nutzer verwalten, Firmendaten, Vorlagen, Kunden und Messgeräte pflegen, Audit-Log einsehen, alle Projekte der Firma inkl. Löschen |
+| **Projektleiter** | Projekte anlegen; alle Projekte der Firma bearbeiten, UVs anlegen, Nutzer zuweisen, Kunden und Messgeräte verwalten |
 | **Monteur/Prüfer** | nur zugewiesene Projekte: Legende bearbeiten, importieren, messen, unterschreiben |
 | **Leser** | nur zugewiesene Projekte: ansehen und PDFs herunterladen |
 

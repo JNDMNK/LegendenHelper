@@ -159,10 +159,10 @@ function HeaderTab({ ctl, def, readOnly }: { ctl: InspectionCtl; def: Definition
       {!readOnly && defaults && (
         <div className="panel-head">
           <p className="muted small">
-            Auftraggeber, Auftrag-Nr. und Objekt kommen aus dem Projekt, der Beauftragte aus den Firmendaten.
+            Kunden-Nr., Auftraggeber, Auftrag-Nr. und Objekt kommen aus dem Projekt, der Beauftragte aus den Firmendaten.
           </p>
           <button className="btn btn-sm" disabled={!differs}
-            title="Auftraggeber, Auftrag-Nr., Objekt, Adresse und Beauftragten mit den aktuellen Projekt- und Firmendaten überschreiben"
+            title="Kunden-Nr., Auftraggeber, Auftrag-Nr., Objekt, Adresse und Beauftragten mit den aktuellen Projekt- und Firmendaten überschreiben"
             onClick={() => ctl.setHeader(Object.fromEntries(PROJECT_FIELDS.map((k) => [k, defaults[k] ?? ""])))}>
             Aus Projekt übernehmen
           </button>

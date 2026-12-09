@@ -94,6 +94,7 @@ export default function ProjectsPage() {
       {creating && (
         <ProjectFormModal
           title="Neues Projekt"
+          companyId={user?.company_id}
           initial={EMPTY_PROJECT}
           onClose={() => setCreating(false)}
           onSubmit={async (v) => {

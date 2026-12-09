@@ -133,6 +133,8 @@ export interface Distribution {
 
 export interface Project extends ProjectSummary {
   company_id: string;
+  customer_id: string | null;
+  customer_number: string;
   customer_street: string;
   customer_zip: string;
   customer_city: string;

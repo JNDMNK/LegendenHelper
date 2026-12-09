@@ -205,6 +205,7 @@ export default function ProjectDetailPage() {
           <dt>Kunde</dt>
           <dd>
             {p.customer || "—"}
+            {p.customer_number && <span className="muted"> · Kunden-Nr. {p.customer_number}</span>}
             {addr(p.customer_street, p.customer_zip, p.customer_city) && (
               <div className="muted small">{addr(p.customer_street, p.customer_zip, p.customer_city)}</div>
             )}
@@ -258,9 +259,12 @@ export default function ProjectDetailPage() {
       {editing && (
         <ProjectFormModal
           title="Projekt bearbeiten"
+          companyId={p.company_id}
           initial={{
             name: p.name,
             number: p.number,
+            customer_id: p.customer_id,
+            customer_number: p.customer_number,
             customer: p.customer,
             customer_street: p.customer_street,
             customer_zip: p.customer_zip,
