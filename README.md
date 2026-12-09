@@ -373,6 +373,22 @@ Unraid: Tesseract ist im Image enthalten, es ist nichts zusätzlich zu installie
 
 ---
 
+## Automatische Aktualisierung
+
+Offene Seiten holen sich Änderungen anderer selbst, ohne dass man Seiten wechseln oder neu laden muss:
+
+- **Projektliste, Projekt, Verteilung, Protokoll-Liste, Import-Verlauf:** alle 30 s, sofort beim Zurückkehren in
+  die App (z. B. nach dem Entsperren des Handys) und wenn die Verbindung wieder da ist.
+- **Legende und Messprotokoll:** ebenfalls alle 30 s bzw. beim Zurückkehren, aber nur, solange keine eigene Eingabe
+  ungespeichert ist. Was gerade getippt wird, wird nie überschrieben; der Abgleich folgt nach dem Speichern.
+  Beim Öffnen wird der zwischengespeicherte Stand sofort angezeigt und gleich durch den aktuellen ersetzt.
+- Ist die Seite im Hintergrund (anderer Tab, Handy gesperrt), wird nicht abgefragt – das spart Akku und Datenvolumen.
+
+Für schnellen Start auf dem Handy werden die einzelnen Seiten erst bei Bedarf geladen (Start-Paket ca. 80 kB statt
+136 kB gepackt); offline stehen sie über den Service Worker trotzdem vollständig bereit.
+
+---
+
 ## Helle und dunkle Ansicht
 
 Oben rechts schaltet ☾/☀ zwischen heller und dunkler Ansicht um. Unter *Mein Konto → Darstellung* gibt es zusätzlich

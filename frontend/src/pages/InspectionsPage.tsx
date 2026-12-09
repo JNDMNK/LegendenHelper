@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, errorMessage, formatDateTime } from "../api";
 import { ErrorBox } from "../components/Form";
 import type { Inspection, InspectionBrief } from "../protocol/types";
+import { LIVE } from "../live";
 
 interface ListResponse {
   items: InspectionBrief[];
@@ -24,6 +25,7 @@ export default function InspectionsPage() {
   const { data, isLoading, error: loadError } = useQuery({
     queryKey: ["inspections", id],
     queryFn: () => api<ListResponse>(`/api/distributions/${id}/inspections`),
+    ...LIVE,
   });
   if (isLoading) return <p>Lade …</p>;
   if (loadError || !data) return <ErrorBox error={errorMessage(loadError)} />;

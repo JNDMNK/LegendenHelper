@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Distribution, errorMessage, formatDateTime } from "../api";
 import DistributionFormModal from "../components/DistributionForm";
 import { ConfirmModal } from "../components/Modal";
+import { LIVE } from "../live";
 
 export default function DistributionPage() {
   const { id } = useParams<{ id: string }>();
@@ -15,6 +16,7 @@ export default function DistributionPage() {
   const { data: d, isLoading, error } = useQuery({
     queryKey: ["distribution", id],
     queryFn: () => api<Distribution>(`/api/distributions/${id}`),
+    ...LIVE,
   });
 
   if (isLoading) return <p>Lade …</p>;
@@ -141,6 +143,7 @@ function ImportVersions({ distributionId }: { distributionId: string }) {
   const { data } = useQuery({
     queryKey: ["distribution-imports", distributionId],
     queryFn: () => api<ImportVersion[]>(`/api/distributions/${distributionId}/imports`),
+    ...LIVE,
   });
   if (!data?.length) return null;
   return (

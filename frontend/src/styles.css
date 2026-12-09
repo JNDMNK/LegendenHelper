@@ -200,6 +200,10 @@ input:focus, select:focus, textarea:focus { outline: 3px solid rgba(31, 95, 168,
 /* nutzt die ganze Breite (auch 27"-Monitore); min-width: 0 verhindert Überlauf breiter Tabellen */
 .content { flex: 1; min-width: 0; padding: 1.25rem 1.5rem; width: 100%; }
 .menu-btn { display: none; }
+.sidebar-user { display: none; }
+/* Touch: kein Doppeltipp-Zoom-Warten, kein grauer Tipp-Blitz */
+a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+html { -webkit-tap-highlight-color: transparent; }
 
 @media (max-width: 800px) {
   .menu-btn { display: inline-block; }
@@ -209,7 +213,24 @@ input:focus, select:focus, textarea:focus { outline: 3px solid rgba(31, 95, 168,
     transform: translateX(-100%); transition: transform 0.2s ease; box-shadow: 4px 0 16px rgba(0, 0, 0, 0.15);
   }
   .sidebar.open { transform: translateX(0); }
-  .content { padding: 1rem 0.75rem; }
+  /* Tipp neben das Menü schließt es */
+  .sidebar-backdrop { position: fixed; inset: var(--topbar) 0 0 0; z-index: 14; background: rgba(0, 0, 0, 0.3); }
+  .content { padding: 1rem 0.75rem calc(1rem + env(safe-area-inset-bottom)); }
+}
+
+/* ---------- Handy: kompakter Kopf, Buttons in einer Zeile ---------- */
+@media (max-width: 600px) {
+  .topbar-user { display: none; }
+  .sidebar-user { display: flex; flex-direction: column; padding: 0.25rem 1.25rem 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
+  .sidebar-user .user-meta { display: block; color: var(--muted); }
+  .brand { margin-right: auto; }
+  h1 { font-size: 1.3rem; }
+  .breadcrumb { font-size: 0.85rem; margin-bottom: 0.35rem; }
+  .content .page-head { gap: 0.6rem; margin-bottom: 0.75rem; }
+  .content .page-head > .btn-row { margin-left: 0; justify-content: flex-start; width: 100%; gap: 0.4rem; }
+  .content .page-head > .btn-row .btn { min-height: 42px; padding: 0 0.8rem; font-size: 0.92rem; }
+  .content .page-head > .btn-row .save-state { width: 100%; font-size: 0.85rem; }
+  .copy-row input { font-size: 16px; }
 }
 
 /* ---------- Inhalte ---------- */

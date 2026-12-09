@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, errorMessage } from "../api";
+import { LIVE } from "../live";
 import type { Header, Inspection, ProtoRow } from "./types";
 import {
   enqueueHeader, enqueueMeasurement, flushOutbox, getOutbox, hasPending, isOfflineError, mergeHeader, pendingHeader,
@@ -17,16 +18,28 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "offline";
 export function useInspection(id: string) {
   const qc = useQueryClient();
   const key = ["inspection", id];
-  const query = useQuery({ queryKey: key, queryFn: () => api<Inspection>(`/api/inspections/${id}`) });
+  const timers = useRef<Record<string, number>>({});
+  const pending = useRef<Record<string, Record<string, string>>>({});
+  const headerPending = useRef<Header>({});
+  const inflight = useRef(0);
+  /** Gerade nichts ungespeichert/unterwegs? Nur dann darf der Serverstand automatisch nachgeladen werden. */
+  const idle = () =>
+    inflight.current <= 0 && !Object.keys(pending.current).length && !Object.keys(headerPending.current).length &&
+    !hasPending(id);
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => api<Inspection>(`/api/inspections/${id}`),
+    // Änderungen anderer (Kollege misst parallel) automatisch übernehmen – aber nie während eigener Eingaben
+    refetchInterval: () => (idle() ? LIVE.refetchInterval : false),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: () => idle(),
+    staleTime: LIVE.staleTime,
+  });
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [headerDraft, setHeaderDraft] = useState<Header>({});
   const [state, setState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const timers = useRef<Record<string, number>>({});
-  const pending = useRef<Record<string, Record<string, string>>>({});
-  const headerPending = useRef<Header>({});
-  const inflight = useRef(0);
   useSyncExternalStore(subscribe, getOutbox); // neu rendern, wenn sich die Warteschlange ändert
 
   const patchRow = useCallback(
@@ -40,6 +53,7 @@ export function useInspection(id: string) {
   );
 
   const begin = () => {
+    void qc.cancelQueries({ queryKey: key });
     inflight.current += 1;
     setState("saving");
   };

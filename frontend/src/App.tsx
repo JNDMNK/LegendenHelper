@@ -1,23 +1,44 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
 import Layout from "./components/Layout";
 import LoginPage from "./pages/LoginPage";
-import ForgotPasswordPage from "./pages/ForgotPasswordPage";
-import ResetPasswordPage from "./pages/ResetPasswordPage";
 import ProjectsPage from "./pages/ProjectsPage";
-import AccountPage from "./pages/AccountPage";
-import ProjectDetailPage from "./pages/ProjectDetailPage";
-import DistributionPage from "./pages/DistributionPage";
-import LegendPage from "./pages/LegendPage";
-import ImportPage from "./pages/ImportPage";
-import InspectionsPage from "./pages/InspectionsPage";
-import InspectionPage from "./pages/InspectionPage";
-import UsersPage from "./pages/admin/UsersPage";
-import CompanyPage from "./pages/admin/CompanyPage";
-import CompaniesPage from "./pages/admin/CompaniesPage";
-import AuditPage from "./pages/admin/AuditPage";
-import DevicesPage from "./pages/admin/DevicesPage";
-import CustomersPage from "./pages/admin/CustomersPage";
+
+/**
+ * Seiten werden erst bei Bedarf geladen (kleineres Start-Bundle, schnellerer Start auf dem Handy).
+ * Schlägt das Nachladen fehl, weil inzwischen eine neue Version installiert wurde, einmal neu laden.
+ */
+function page<T extends React.ComponentType>(load: () => Promise<{ default: T }>) {
+  return lazy(() =>
+    load().then((m) => {
+      sessionStorage.removeItem("lh-chunk-reload");
+      return m;
+    }, (e) => {
+      if (!sessionStorage.getItem("lh-chunk-reload")) {
+        sessionStorage.setItem("lh-chunk-reload", "1");
+        window.location.reload();
+        return new Promise<{ default: T }>(() => {});
+      }
+      throw e;
+    }),
+  );
+}
+const ForgotPasswordPage = page(() => import("./pages/ForgotPasswordPage"));
+const ResetPasswordPage = page(() => import("./pages/ResetPasswordPage"));
+const AccountPage = page(() => import("./pages/AccountPage"));
+const ProjectDetailPage = page(() => import("./pages/ProjectDetailPage"));
+const DistributionPage = page(() => import("./pages/DistributionPage"));
+const LegendPage = page(() => import("./pages/LegendPage"));
+const ImportPage = page(() => import("./pages/ImportPage"));
+const InspectionsPage = page(() => import("./pages/InspectionsPage"));
+const InspectionPage = page(() => import("./pages/InspectionPage"));
+const UsersPage = page(() => import("./pages/admin/UsersPage"));
+const CompanyPage = page(() => import("./pages/admin/CompanyPage"));
+const CompaniesPage = page(() => import("./pages/admin/CompaniesPage"));
+const AuditPage = page(() => import("./pages/admin/AuditPage"));
+const DevicesPage = page(() => import("./pages/admin/DevicesPage"));
+const CustomersPage = page(() => import("./pages/admin/CustomersPage"));
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
@@ -34,6 +55,7 @@ function RequirePerm({ perm, children }: { perm: string; children: JSX.Element }
 
 export default function App() {
   return (
+    <Suspense fallback={<div className="center-screen">Lade …</div>}>
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/passwort-vergessen" element={<ForgotPasswordPage />} />
@@ -62,5 +84,6 @@ export default function App() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }

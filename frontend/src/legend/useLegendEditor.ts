@@ -94,6 +94,41 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
     setState(() => buildState(data));
   }, [distributionId, setState]);
 
+  /** Nichts ungespeichert, nichts unterwegs? */
+  const isIdle = useCallback(
+    () =>
+      ops.current === 0 &&
+      !Object.keys(pending.current).length &&
+      !Object.keys(headerPending.current).length &&
+      !Object.keys(inflight.current).length &&
+      !Object.keys(creating.current).length &&
+      !Object.keys(timers.current).length &&
+      !headerTimer.current,
+    [],
+  );
+
+  /**
+   * Abgleich mit dem Server (Änderungen anderer übernehmen). Wird nur angewendet, wenn lokal gerade nichts
+   * ungespeichert ist – vorher und nach dem Laden geprüft, damit keine Eingabe überschrieben wird.
+   * Liefert den geladenen Serverstand (oder null, wenn nicht abgeglichen wurde).
+   */
+  const sync = useCallback(async (): Promise<LegendData | null> => {
+    if (!isIdle()) return null;
+    let data: LegendData;
+    try {
+      data = await api<LegendData>(`/api/distributions/${distributionId}/legend`);
+    } catch {
+      return null; // offline o. Ä.: beim nächsten Mal erneut
+    }
+    if (!isIdle()) return null;
+    const next = buildState(data);
+    if (signature(next) !== signature(stateRef.current)) {
+      versions.current = Object.fromEntries(data.circuits.map((c) => [c.id, c.version]));
+      setState(() => next);
+    }
+    return data;
+  }, [distributionId, isIdle, setState]);
+
   // ------------------------------------------------------------ Zeilen speichern
   const flush = useCallback(
     async (id: string): Promise<void> => {
@@ -381,7 +416,20 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
     moveRail,
     updateHeader,
     reload,
+    sync,
   };
+}
+
+/** Kompakter Vergleichswert eines Editor-Stands (Reihen, Reihenfolge, Zeilenversionen, Kopf). */
+function signature(s: EditorState): string {
+  return JSON.stringify([
+    s.rails.map((r) => [r.id, r.name]),
+    Object.entries(s.containers)
+      .filter(([, v]) => v.length)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => [k, v.map((id) => [id, s.circuits[id]?.version, s.circuits[id]?.rail_id ?? null])]),
+    s.header,
+  ]);
 }
 
 function removeLocal(s: EditorState, id: string): EditorState {

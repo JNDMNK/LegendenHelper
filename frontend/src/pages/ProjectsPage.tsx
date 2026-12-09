@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ProjectSummary, ROLE_LABELS, STATUS_LABELS } from "../api";
 import { useAuth } from "../auth";
 import ProjectFormModal, { EMPTY_PROJECT } from "../components/ProjectForm";
+import { LIVE } from "../live";
 
 export default function ProjectsPage() {
   const { user, can } = useAuth();
@@ -16,6 +17,7 @@ export default function ProjectsPage() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["projects"],
     queryFn: () => api<ProjectSummary[]>("/api/projects"),
+    ...LIVE,
   });
 
   const filtered = useMemo(() => {

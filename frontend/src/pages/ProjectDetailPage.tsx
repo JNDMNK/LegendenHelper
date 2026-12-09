@@ -16,6 +16,7 @@ import DistributionFormModal, { EMPTY_DISTRIBUTION } from "../components/Distrib
 import { ErrorBox, SelectField } from "../components/Form";
 import Modal, { ConfirmModal } from "../components/Modal";
 import ProjectFormModal from "../components/ProjectForm";
+import { LIVE } from "../live";
 
 function MembersSection({ project }: { project: Project }) {
   const qc = useQueryClient();
@@ -155,6 +156,7 @@ export default function ProjectDetailPage() {
   const { data: p, isLoading, error } = useQuery({
     queryKey: ["project", id],
     queryFn: () => api<Project>(`/api/projects/${id}`),
+    ...LIVE,
   });
 
   if (isLoading) return <p>Lade …</p>;

@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { PdfButton } from "../components/PdfButton";
 import { MailButton } from "../components/MailButton";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   closestCorners,
   DndContext,
@@ -19,6 +19,7 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { api } from "../api";
+import { REFRESH_MS } from "../live";
 import { ConfirmModal } from "../components/Modal";
 import CircuitRow, { LegendDatalists, RowActions } from "../legend/CircuitRow";
 import HistoryModal from "../legend/HistoryModal";
@@ -138,6 +139,29 @@ function LegendEditor({ data }: { data: LegendData }) {
     if (snapshot) ed.moveLocal((s) => ({ ...s, containers: snapshot }));
     setSnapshot(null);
   };
+
+  // Änderungen anderer automatisch übernehmen (alle 30 s, beim Zurückkehren in die App, wenn wieder online) –
+  // nicht während Drag & Drop; ungespeicherte eigene Eingaben verhindern den Abgleich ohnehin.
+  const dragging = useRef(false);
+  dragging.current = activeId !== null;
+  const { sync } = ed;
+  const qc = useQueryClient();
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState !== "visible" || dragging.current) return;
+      // Serverstand auch in den (offline gespeicherten) Cache, damit ein Neuladen nie einen alten Stand zeigt
+      void sync().then((fresh) => fresh && qc.setQueryData(["legend", d.id], fresh));
+    };
+    tick(); // sofort beim Öffnen: zwischengespeicherter Stand wird gleich durch den aktuellen ersetzt
+    const t = window.setInterval(tick, REFRESH_MS);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("online", tick);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("online", tick);
+    };
+  }, [sync, qc, d.id]);
 
   const addRow = useCallback(
     (key: string) => void addCircuit(key).then(setFocusId),

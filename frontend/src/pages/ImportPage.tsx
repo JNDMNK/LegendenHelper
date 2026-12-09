@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage, formatDateTime } from "../api";
 import { FIELD_LABELS } from "../legend/types";
 import { PlanReview, ReviewOptions } from "../import/PlanReview";
+import { LIVE } from "../live";
 
 const ACCEPT = ".e-design,.pdf,.png,.jpg,.jpeg";
 
@@ -98,6 +99,7 @@ export default function ImportPage() {
   const history = useQuery({
     queryKey: ["imports", projectId],
     queryFn: () => api<ImportInfo[]>(`/api/projects/${projectId}/imports`),
+    ...LIVE,
   });
   const project = useQuery({
     queryKey: ["project", projectId],

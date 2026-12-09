@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -36,6 +36,13 @@ export default function Layout() {
       </header>
       <div className="body">
         <nav className={`sidebar ${open ? "open" : ""}`} onClick={() => setOpen(false)}>
+          <div className="sidebar-user">
+            <span className="user-name">{user?.name || user?.email}</span>
+            <span className="user-meta">
+              {roleLabel}
+              {user?.company_name ? ` · ${user.company_name}` : ""}
+            </span>
+          </div>
           <NavLink to="/" end>
             Projekte
           </NavLink>
@@ -58,10 +65,13 @@ export default function Layout() {
           </button>
           <AppVersion />
         </nav>
+        {open && <div className="sidebar-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />}
         <main className="content">
           <OfflineSync />
           <ErrorBoundary resetKey={location.pathname}>
-            <Outlet />
+            <Suspense fallback={<p className="muted">Lade …</p>}>
+              <Outlet />
+            </Suspense>
           </ErrorBoundary>
         </main>
         <UpdateBanner />
