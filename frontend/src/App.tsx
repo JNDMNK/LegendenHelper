@@ -32,6 +32,7 @@ const DistributionPage = page(() => import("./pages/DistributionPage"));
 const LegendPage = page(() => import("./pages/LegendPage"));
 const ImportPage = page(() => import("./pages/ImportPage"));
 const InspectionsPage = page(() => import("./pages/InspectionsPage"));
+const DefectsPage = page(() => import("./pages/DefectsPage"));
 const InspectionPage = page(() => import("./pages/InspectionPage"));
 const UsersPage = page(() => import("./pages/admin/UsersPage"));
 const CompanyPage = page(() => import("./pages/admin/CompanyPage"));
@@ -74,6 +75,7 @@ export default function App() {
         <Route path="/verteilungen/:id/legende" element={<LegendPage />} />
         <Route path="/projekte/:id/import" element={<ImportPage />} />
         <Route path="/verteilungen/:id/protokolle" element={<InspectionsPage />} />
+        <Route path="/verteilungen/:id/maengel" element={<DefectsPage />} />
         <Route path="/protokolle/:id" element={<InspectionPage />} />
         <Route path="/verwaltung/nutzer" element={<RequirePerm perm="company.users"><UsersPage /></RequirePerm>} />
         <Route path="/verwaltung/firma" element={<RequirePerm perm="company.settings"><CompanyPage /></RequirePerm>} />

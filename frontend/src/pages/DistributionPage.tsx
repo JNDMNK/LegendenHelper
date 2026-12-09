@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, Distribution, errorMessage, formatDateTime } from "../api";
+import { api, Distribution, errorMessage, formatDateTime, isOverdue, monthYear } from "../api";
 import DistributionFormModal from "../components/DistributionForm";
 import { ConfirmModal } from "../components/Modal";
 import { LIVE } from "../live";
+import Photos from "../components/Photos";
+import { LabelButton } from "../components/LabelButton";
+import type { LegendData } from "../legend/types";
 
 export default function DistributionPage() {
   const { id } = useParams<{ id: string }>();
@@ -19,9 +22,22 @@ export default function DistributionPage() {
     ...LIVE,
   });
 
+  const { data: legend } = useQuery({
+    queryKey: ["legend-circuits", id],
+    queryFn: () => api<LegendData>(`/api/distributions/${id}/legend`),
+    staleTime: 60_000,
+    enabled: !!id,
+  });
+  const circuits = (legend?.circuits ?? []).map((c) => ({
+    id: c.id,
+    label: [c.bmk, c.description].filter(Boolean).join(" ") || "(ohne Bezeichnung)",
+  }));
+
   if (isLoading) return <p>Lade …</p>;
   if (error || !d) return <div className="alert alert-error">{(error as Error)?.message ?? "Nicht gefunden"}</div>;
   const canEdit = d.permissions?.includes("distribution.edit");
+  const canPhoto = !!d.permissions?.some((p) => p === "legend.edit" || p === "measurement.edit");
+  const overdue = isOverdue(d.next_due);
 
   return (
     <div>
@@ -31,16 +47,19 @@ export default function DistributionPage() {
       </nav>
       <div className="page-head">
         <h1>{d.name}</h1>
-        {canEdit && (
-          <div className="btn-row">
-            <button className="btn" onClick={() => setEditing(true)}>
-              Bearbeiten
-            </button>
-            <button className="btn btn-danger-outline" onClick={() => setDeleting(true)}>
-              Löschen
-            </button>
-          </div>
-        )}
+        <div className="btn-row">
+          {d.permissions?.includes("pdf.export") && <LabelButton distributionId={d.id} />}
+          {canEdit && (
+            <>
+              <button className="btn" onClick={() => setEditing(true)}>
+                Bearbeiten
+              </button>
+              <button className="btn btn-danger-outline" onClick={() => setDeleting(true)}>
+                Löschen
+              </button>
+            </>
+          )}
+        </div>
       </div>
       <section className="panel">
         <dl className="kv">
@@ -52,6 +71,17 @@ export default function DistributionPage() {
           <dd>{d.feed || "—"}</dd>
           <dt>Netzform</dt>
           <dd>{d.net_form}</dd>
+          <dt>Nächste Prüfung</dt>
+          <dd>
+            {d.next_due ? (
+              <span className={overdue ? "tag tag-danger" : "tag"}>
+                {monthYear(d.next_due)}
+                {overdue && " · überfällig"}
+              </span>
+            ) : (
+              <span className="muted">— (nach erstem abgeschlossenem Protokoll)</span>
+            )}
+          </dd>
           <dt>Zähler-Nr. / Stand</dt>
           <dd>{[d.meter_number, d.meter_reading].filter(Boolean).join(" / ") || "—"}</dd>
           {d.notes && (
@@ -82,7 +112,19 @@ export default function DistributionPage() {
           <h3>Messprotokoll</h3>
           <p className="muted">Prüfprotokoll nach DIN VDE 0100-600: Messwerte mit Grenzwertprüfung, Besichtigen/Erproben, Unterschrift.</p>
         </Link>
+        <Link className="tile tile-link" to={`/verteilungen/${d.id}/maengel`}>
+          <h3>
+            Mängel{" "}
+            {!!d.open_defects && <span className="tag tag-warn">{d.open_defects} offen</span>}
+          </h3>
+          <p className="muted">Mängelliste aus den Prüfprotokollen, Status offen/behoben, als PDF oder per E-Mail an den Kunden.</p>
+        </Link>
       </div>
+
+      <section className="panel" id="fotos">
+        <h2>Fotos {d.photos ? <span className="muted small">({d.photos})</span> : null}</h2>
+        <Photos distributionId={d.id} canEdit={canPhoto} circuits={circuits} />
+      </section>
 
       <ImportVersions distributionId={d.id} />
 

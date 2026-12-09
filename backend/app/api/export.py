@@ -141,8 +141,25 @@ def _protocol_document(db: Session, insp: Inspection, d: Distribution, acc) -> t
         })
     company = db.get(Company, d.company_id)
     data = pdf.ProtocolData(company=_company_info(company), number=insp.number, header=full["header"], uv=d.name,
-                            rows=rows, signatures=insp.signatures or {}, closed=insp.status == "abgeschlossen")
+                            rows=rows, signatures=insp.signatures or {}, closed=insp.status == "abgeschlossen",
+                            photos=_report_photos(db, d))
     return pdf.render_protocol(data), _filename("Pruefprotokoll", insp.number, d.name)
+
+
+def _report_photos(db: Session, d: Distribution) -> list[tuple[bytes, str]]:
+    """Fotos der Verteilung, die ins Protokoll sollen (Anlage „Fotodokumentation“)."""
+    from ..services.photos import read_photo
+    from .photos import circuit_labels, photos_for
+
+    items = photos_for(db, d.id, report_only=True)
+    labels = circuit_labels(db, [p.circuit_id for p in items])
+    out = []
+    for p in items:
+        data = read_photo(p.company_id, p.stored_name)
+        if data:
+            cap = " – ".join(x for x in (labels.get(p.circuit_id, ""), p.caption) if x) or f"Foto {len(out) + 1}"
+            out.append((data, cap))
+    return out
 
 
 @router.get("/inspections/{inspection_id}/protocol.pdf")

@@ -31,11 +31,11 @@ export function PdfButton({ href, flush, label = "PDF", shortLabel, className = 
           label
         )}
       </a>
-      <a className={className} href={`${href}?download=true`} title="PDF herunterladen" aria-label="PDF herunterladen"
+      <a className={className} href={`${href}${href.includes("?") ? "&" : "?"}download=true`} title="PDF herunterladen" aria-label="PDF herunterladen"
         onClick={(e) => {
           if (!flush) return;
           e.preventDefault();
-          void flush().finally(() => (window.location.href = `${href}?download=true`));
+          void flush().finally(() => (window.location.href = `${href}${href.includes("?") ? "&" : "?"}download=true`));
         }}>
         ⤓
       </a>

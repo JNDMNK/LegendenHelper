@@ -14,6 +14,7 @@ interface MailDefaults {
   attachments: string[];
   legend_attachment?: string;
   closed?: boolean;
+  open_only_option?: boolean;
 }
 
 interface MailResult {
@@ -65,6 +66,7 @@ function MailDialog({ endpoint, flush, onClose }: {
   const [message, setMessage] = useState("");
   const [copyToMe, setCopyToMe] = useState(true);
   const [attachLegend, setAttachLegend] = useState(false);
+  const [openOnly, setOpenOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MailResult | null>(null);
@@ -91,7 +93,8 @@ function MailDialog({ endpoint, flush, onClose }: {
       if (flush) await flush(); // offene Änderungen zuerst speichern, damit das PDF aktuell ist
       const r = await api<MailResult>(endpoint, {
         method: "POST",
-        body: { to: t.ok, cc: c.ok, subject, message, copy_to_me: copyToMe, attach_legend: attachLegend },
+        body: { to: t.ok, cc: c.ok, subject, message, copy_to_me: copyToMe, attach_legend: attachLegend,
+          open_only: openOnly },
       });
       setResult(r);
     } catch (err) {
@@ -152,6 +155,12 @@ function MailDialog({ endpoint, flush, onClose }: {
           <Field label="Betreff" required maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} />
           <TextArea label="Nachricht" rows={10} maxLength={10000} value={message}
             onChange={(e) => setMessage(e.target.value)} />
+          {d.open_only_option && (
+            <label className="checkbox">
+              <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} />
+              Nur offene Mängel
+            </label>
+          )}
           {d.legend_attachment && (
             <label className="checkbox">
               <input type="checkbox" checked={attachLegend} onChange={(e) => setAttachLegend(e.target.checked)} />

@@ -157,6 +157,14 @@ class Sheet:
         return True
 
 
+def month_year(v: str | None) -> str:
+    """„2030-03“ (auch „2030-03-15“) → „03/2030“."""
+    v = str(v or "").strip()
+    if len(v) >= 7 and v[4] == "-" and v[:4].isdigit() and v[5:7].isdigit():
+        return f"{v[5:7]}/{v[:4]}"
+    return v
+
+
 def _ddmmyyyy(iso: str | None) -> str:
     if not iso:
         return ""
@@ -378,6 +386,7 @@ class ProtocolData:
     rows: list[dict]
     signatures: dict
     closed: bool
+    photos: list[tuple[bytes, str]] = field(default_factory=list)  # (JPEG, Bildunterschrift) als Anlage
 
 
 def _proto_title(s: Sheet, d: ProtocolData, follow: bool, page: int, total: int, y_nr: float, y_ag: float,
@@ -664,7 +673,7 @@ def _proto_first(s: Sheet, d: ProtocolData, total: int, rows: list[dict]):
     s.text(145, 256.0, "nein", 8)
     s.box(153.5, 253.2, h.get("plakette") == "nein")
     s.text(164, 251.2, "Nächster Prüftermin:", 8)
-    s.text(164, 256.0, _ddmmyyyy(h.get("naechster_termin")), 8.5, bold=True)
+    s.text(164, 256.0, month_year(h.get("naechster_termin")), 8.5, bold=True)
     _proto_statements(s, d, 257.3, 284.8, 289.2)
     s.rect(_PX0, 5.1, _PX1, 289.2, 1.4)
 
@@ -713,5 +722,199 @@ def render_protocol(d: ProtocolData) -> bytes:
         rest = rest[PROTO_NEXT:]
     _draft_mark(s, d.closed)
     c.showPage()
+    _photo_pages(c, d)
     c.save()
     return buf.getvalue()
+
+
+def _photo_pages(c: canvas.Canvas, d: ProtocolData) -> None:
+    """Anlage „Fotodokumentation“: zwei Fotos je Seite mit Bildunterschrift."""
+    photos = d.photos
+    pages = math.ceil(len(photos) / 2)
+    for p in range(pages):
+        s = Sheet(c, "proto")
+        s.text(14, 14, "Fotodokumentation", 13, bold=True)
+        s.text(196, 14, f"Anlage zu Prüfprotokoll Nr. {d.number} · {d.uv} · Seite {p + 1}/{pages}", 8.5,
+               align="right", maxw=120)
+        s.h(14, 196, 17, 0.6)
+        for i, (img, caption) in enumerate(photos[p * 2:p * 2 + 2]):
+            y0 = 22 + i * 135
+            s.image(img, 14, y0, 196, y0 + 120, align="center")
+            s.wrap(14, y0 + 125, caption, 9, 182, lines=2)
+        _draft_mark(s, d.closed)
+        c.showPage()
+
+
+# ---------------------------------------------------------------- QR-Aufkleber
+@dataclass
+class LabelData:
+    url: str
+    uv: str
+    project: str
+    place: str
+    company: str
+
+
+LABEL_FORMATS = {
+    # Name: (Seitenbreite, Seitenhöhe, Spalten, Zeilen, Etikettbreite, -höhe, Rand links, Rand oben, Abstand x, y) in mm
+    "a4": (210, 297, 3, 8, 70, 37, 0, 0, 0, 0),  # A4-Etikettenbogen 3 × 8 (70 × 37 mm)
+    "a4-gross": (210, 297, 2, 4, 99.1, 67.7, 4.65, 13.1, 2.5, 0),  # 2 × 4 (99,1 × 67,7 mm)
+    "rolle": (62, 40, 1, 1, 62, 40, 0, 0, 0, 0),  # Etikettendrucker, 62-mm-Rolle
+}
+
+
+def render_labels(labels: list[LabelData], fmt: str = "a4", skip: int = 0) -> bytes:
+    """QR-Aufkleber für Verteilungen. ``skip`` lässt auf einem angebrochenen Bogen die ersten Felder frei."""
+    from reportlab.graphics import renderPDF
+    from reportlab.graphics.barcode.qr import QrCodeWidget
+    from reportlab.graphics.shapes import Drawing
+
+    pw, ph, cols, rows, lw, lh, ml, mt, gx, gy = LABEL_FORMATS.get(fmt, LABEL_FORMATS["a4"])
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(pw * mm, ph * mm))
+    c.setTitle("QR-Aufkleber")
+    font, bold = fonts("proto")
+    per_page = cols * rows
+    slots = [None] * (skip % per_page if per_page > 1 else 0) + list(labels)
+    for start in range(0, max(len(slots), 1), per_page):
+        for i, lab in enumerate(slots[start:start + per_page]):
+            if lab is None:
+                continue
+            col, row = i % cols, i // cols
+            x0 = (ml + col * (lw + gx)) * mm
+            top = ph * mm - (mt + row * (lh + gy)) * mm
+            pad = 2.5 * mm
+            qs = min(lh * mm - 2 * pad, lw * mm * 0.45)
+            w = QrCodeWidget(lab.url, barLevel="M")
+            b = w.getBounds()
+            dr = Drawing(qs, qs, transform=[qs / (b[2] - b[0]), 0, 0, qs / (b[3] - b[1]), 0, 0])
+            dr.add(w)
+            renderPDF.draw(dr, c, x0 + pad, top - pad - qs)
+            tx = x0 + pad * 1.6 + qs
+            tw = x0 + lw * mm - pad - tx
+            big = 11 if lh >= 35 else 9
+
+            def fit(t: str, f: str, size: float) -> tuple[str, float]:
+                while size > 5 and pdfmetrics.stringWidth(t, f, size) > tw:
+                    size -= 0.25
+                while len(t) > 1 and pdfmetrics.stringWidth(t, f, size) > tw:
+                    t = t[:-2] + "…"
+                return t, size
+
+            y = top - pad - big * 0.9
+            for txt, f, size in ((lab.uv, bold, big * 1.25), (lab.project, font, big * 0.8),
+                                 (lab.place, font, big * 0.72)):
+                if not txt:
+                    continue
+                t, sz = fit(txt, f, size)
+                c.setFont(f, sz)
+                c.drawString(tx, y, t)
+                y -= sz * 1.25
+            t, sz = fit("Scannen: Legende & Prüfprotokolle", font, big * 0.6)
+            c.setFont(font, sz)
+            c.drawString(tx, top - lh * mm + pad + sz * 1.3, t)
+            if lab.company:
+                t, sz = fit(lab.company, bold, big * 0.62)
+                c.setFont(bold, sz)
+                c.drawString(tx, top - lh * mm + pad, t)
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------- Mängelliste
+@dataclass
+class DefectListData:
+    company: CompanyInfo
+    title: str
+    subtitle: list[str]
+    groups: list[tuple[str, list[dict]]]  # (Verteilung, [{location, text, status, note, source, date}])
+    generated: str
+
+
+def render_defects(d: DefectListData) -> bytes:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    c.setTitle(d.title)
+    c.setAuthor(d.company.name)
+    cols = [14, 22, 62, 140, 160, 196]  # Nr | Ort | Mangel | Status | Bemerkung … (Bemerkung unter dem Mangel)
+    page = [1]
+
+    def head(s: Sheet) -> float:
+        _logo_or_name(s, d.company, 140, 8, 196, 26)
+        s.text(14, 16, d.title, 15, bold=True, maxw=124)
+        y = 22.0
+        for line in d.subtitle:
+            s.text(14, y, line, 9, maxw=124)
+            y += 4.6
+        y = max(y, 30.0)
+        s.text(196, y, f"Stand {d.generated} · Seite {page[0]}", 8, align="right")
+        return y + 4
+
+    def table_head(s: Sheet, y: float) -> float:
+        s.h(14, 196, y, 0.8)
+        for x, t in zip(cols, ["Nr.", "Stromkreis / Prüfpunkt", "Mangel", "Status"]):
+            s.text(x + 0.8, y + 4.2, t, 8.5, bold=True)
+        s.h(14, 196, y + 6, 0.8)
+        return y + 6
+
+    s = Sheet(c, "proto")
+    y = head(s)
+    n = 0
+    if not any(items for _g, items in d.groups):
+        s.text(14, y + 10, "Keine Mängel vorhanden.", 10)
+    for group, items in d.groups:
+        if not items:
+            continue
+        if y > 255:
+            c.showPage()
+            page[0] += 1
+            s = Sheet(c, "proto")
+            y = head(s)
+        s.text(14, y + 7, group, 11, bold=True, maxw=182)
+        y = table_head(s, y + 9)
+        for it in items:
+            lines_text = _wrap_lines(s, it["text"], 8.5, cols[3] - cols[2] - 2)
+            note = f"Bemerkung: {it['note']}" if it.get("note") else ""
+            lines_note = _wrap_lines(s, note, 7.5, cols[3] - cols[2] - 2) if note else []
+            loc = _wrap_lines(s, it["location"], 8.5, cols[2] - cols[1] - 2)[:3]
+            hgt = max(len(lines_text) * 3.6 + len(lines_note) * 3.2, len(loc) * 3.6, 3.6) + 2.6
+            if y + hgt > 282:
+                c.showPage()
+                page[0] += 1
+                s = Sheet(c, "proto")
+                y = table_head(s, head(s))
+            n += 1
+            s.text(cols[0] + 0.8, y + 4, str(n), 8.5)
+            for i, ln in enumerate(loc):
+                s.text(cols[1] + 0.8, y + 4 + i * 3.6, ln, 8.5)
+            yy = y + 4
+            for ln in lines_text:
+                s.text(cols[2] + 0.8, yy, ln, 8.5)
+                yy += 3.6
+            for ln in lines_note:
+                s.text(cols[2] + 0.8, yy, ln, 7.5)
+                yy += 3.2
+            st = "behoben" if it["status"] == "behoben" else "offen"
+            s.text(cols[3] + 0.8, y + 4, st, 8.5, bold=st == "offen")
+            if it.get("fixed"):
+                s.text(cols[3] + 0.8, y + 7.6, it["fixed"], 7)
+            y += hgt
+            s.h(14, 196, y, 0.3)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _wrap_lines(s: Sheet, text: str, size: float, maxw: float) -> list[str]:
+    out, cur = [], ""
+    for w in str(text or "").split():
+        t = f"{cur} {w}".strip()
+        if pdfmetrics.stringWidth(t, s.font, size) <= maxw * mm or not cur:
+            cur = t
+        else:
+            out.append(cur)
+            cur = w
+    if cur:
+        out.append(cur)
+    return out

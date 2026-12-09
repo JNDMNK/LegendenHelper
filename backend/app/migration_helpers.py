@@ -43,6 +43,11 @@ POLICIES_0006: dict[str, str] = {
     "customers": f"{_BYPASS} OR company_id = {_TENANT}",
 }
 
+POLICIES_0008: dict[str, str] = {
+    "photos": f"{_BYPASS} OR company_id = {_TENANT}",
+    "defects": f"{_BYPASS} OR company_id = {_TENANT}",
+}
+
 
 def ensure_role(op) -> None:
     op.execute(

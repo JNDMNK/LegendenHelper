@@ -37,12 +37,14 @@ from ..models import (
     Company,
     CompanyRole,
     Customer,
+    Defect,
     Distribution,
     ImportApplication,
     ImportFile,
     Inspection,
     Measurement,
     MeasuringDevice,
+    Photo,
     Project,
     ProjectMember,
     Rail,
@@ -50,6 +52,7 @@ from ..models import (
 )
 from .files import company_template_dir, normalize_logo
 from .importing import import_dir
+from .photos import photo_dir
 
 FORMAT = "legendenhelper-export"
 FORMAT_VERSION = 1
@@ -77,6 +80,8 @@ _TABLES: list[tuple[str, type, dict[str, str], list[str]]] = [
     ("import_applications", ImportApplication, {"import_file_id": "import_files", "distribution_id": "distributions"},
      ["applied_by_id"]),
     ("change_log", ChangeLog, {"distribution_id": "distributions"}, ["user_id"]),
+    ("photos", Photo, {"distribution_id": "distributions", "circuit_id": "circuits"}, []),
+    ("defects", Defect, {"distribution_id": "distributions", "inspection_id": "inspections"}, []),
 ]
 _REQUIRED_PARENT = {"project_id", "distribution_id", "inspection_id", "import_file_id"}
 
@@ -161,6 +166,8 @@ def _collect(db: Session, project_ids: list[uuid.UUID], company_id: uuid.UUID | 
         "import_files": imports,
         "import_applications": q(ImportApplication, ImportApplication.import_file_id, [i.id for i in imports]),
         "change_log": q(ChangeLog, ChangeLog.distribution_id, dist_ids),
+        "photos": q(Photo, Photo.distribution_id, dist_ids),
+        "defects": q(Defect, Defect.distribution_id, dist_ids),
     }
 
 
@@ -198,6 +205,11 @@ def build_archive(db: Session, company: Company, project_ids: list[uuid.UUID], k
             p = company_template_dir(company.id) / "logo.png"
             if p.exists():
                 z.write(p, "files/logo.png")
+        pdir = photo_dir(company.id)
+        for ph in rows["photos"]:
+            p = pdir / ph.stored_name
+            if p.is_file():
+                z.write(p, f"files/photos/{ph.stored_name}", compress_type=zipfile.ZIP_STORED)
         base = import_dir(company.id)
         for imp in rows["import_files"]:
             for name in (imp.stored_name, f"{imp.stored_name}.result.json"):
@@ -321,6 +333,7 @@ def _insert_rows(db: Session, arc: Archive, company_id: uuid.UUID, users: dict[s
             if isinstance(r, dict) and r.get("id") and name != "change_log":
                 ids[str(r["id"])] = uuid.uuid4()
     stored: dict[str, str] = {}
+    photos: dict[str, str] = {}
     for name, model, fks, ufks in _TABLES:
         if name in skip:
             continue
@@ -342,7 +355,7 @@ def _insert_rows(db: Session, arc: Archive, company_id: uuid.UUID, users: dict[s
                     continue
                 if key in fks:
                     nv = ids.get(str(v)) if v else None
-                    if nv is None and key in _REQUIRED_PARENT:
+                    if nv is None and key in _REQUIRED_PARENT and (v or name != "defects"):
                         ok = False
                         break
                     vals[key] = nv
@@ -366,6 +379,13 @@ def _insert_rows(db: Session, arc: Archive, company_id: uuid.UUID, users: dict[s
                 new = f"{uuid.uuid4().hex}{suffix}"
                 stored[old] = new
                 vals["stored_name"] = new
+            if name == "photos":
+                old = str(vals.get("stored_name", ""))
+                if not _STORED_NAME.match(old):
+                    raise BackupError("Ungültiger Dateiname eines Fotos im Archiv.")
+                new = f"{uuid.uuid4().hex}.jpg"
+                photos[old] = new
+                vals["stored_name"] = new
             db.add(model(company_id=company_id, **vals))
             n += 1
         rep.counts[name] = n
@@ -380,6 +400,14 @@ def _insert_rows(db: Session, arc: Archive, company_id: uuid.UUID, users: dict[s
                 rep.files += 1
             elif src == old:
                 rep.warnings.append(f"Originaldatei {old} fehlt im Archiv.")
+    pdir = photo_dir(company_id)
+    for old, new in photos.items():
+        data = arc.file(f"files/photos/{old}")
+        if data is not None:
+            (pdir / new).write_bytes(data)
+            rep.files += 1
+        else:
+            rep.warnings.append(f"Foto {old} fehlt im Archiv.")
     rep.project_ids = [ids[str(r["id"])] for r in arc.data.get("projects", []) if isinstance(r, dict) and r.get("id")]
 
 

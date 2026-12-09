@@ -8,6 +8,7 @@ import { useCompanyContext } from "../../companyContext";
 import { ErrorBox, Field, FormGrid, SuccessBox } from "../../components/Form";
 import { ImportSettingsSection } from "./ImportSettingsSection";
 import { ProtocolLimitsSection } from "./ProtocolLimitsSection";
+import { RemindersSection } from "./RemindersSection";
 
 type Values = Pick<Company, "name" | "street" | "zip_code" | "city" | "phone" | "fax" | "email" | "website">;
 
@@ -144,6 +145,7 @@ export default function CompanyPage() {
       <LogoSection company={c} />
       <ImportSettingsSection companyId={c.id} />
       <ProtocolLimitsSection companyId={c.id} />
+      <RemindersSection companyId={c.id} />
       <ExportCompanySection companyId={c.id} />
     </div>
   );

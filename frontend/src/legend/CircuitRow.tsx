@@ -186,25 +186,30 @@ function CircuitRow({
           </div>
         </div>
       </div>
+      {isRcd(c) && (
+        <div className="lg-rcd" data-testid="legend-rcd">
+          <label>
+            <span>IΔn</span>
+            <input value={c.rcd_residual_ma} onChange={set("rcd_residual_ma")} inputMode="decimal" list="lg-idn-list"
+              data-col="rcd_residual_ma" aria-label="Bemessungsdifferenzstrom IΔn in mA" {...common} />
+            <span className="muted">mA</span>
+          </label>
+          <label>
+            <span>Typ</span>
+            <select value={c.rcd_type} onChange={set("rcd_type", true)} disabled={ro} data-col="rcd_type"
+              aria-label="RCD-Typ">
+              {options.rcd_types.map((t) => (
+                <option key={t} value={t}>
+                  {t || "–"}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       {c.hidden && <div className="lg-badge">nicht in der Legende</div>}
       {open && (
         <div className="lg-details">
-          {isRcd(c) && (
-            <>
-              <Cell label="IΔn (mA)">
-                <input value={c.rcd_residual_ma} onChange={set("rcd_residual_ma")} inputMode="decimal" list="lg-idn-list" {...common} />
-              </Cell>
-              <Cell label="RCD-Typ">
-                <select value={c.rcd_type} onChange={set("rcd_type", true)} disabled={ro}>
-                  {options.rcd_types.map((t) => (
-                    <option key={t} value={t}>
-                      {t || "–"}
-                    </option>
-                  ))}
-                </select>
-              </Cell>
-            </>
-          )}
           <label className="lg-check">
             <input
               type="checkbox"

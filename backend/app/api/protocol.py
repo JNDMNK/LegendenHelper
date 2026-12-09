@@ -186,7 +186,11 @@ def project_defaults(db: Session, d: Distribution, acc: ProjectAccess) -> dict:
 
 
 def _default_header(db: Session, d: Distribution, acc: ProjectAccess, user: User) -> dict:
+    from ..services.due import add_months, reminder_settings
+
+    interval = reminder_settings(db.get(Company, d.company_id))["interval_months"]
     return {
+        "naechster_termin": add_months(date.today(), interval),
         **project_defaults(db, d, acc),
         "anlage": " – ".join(x for x in (d.name, d.location, d.room) if x),
         "pruefung_nach": ["vde0100_600"], "anlass": "neuanlage", "beginn": date.today().isoformat(),
@@ -423,6 +427,10 @@ def close_inspection(inspection_id: uuid.UUID, user: User = Depends(current_user
                action="close", user=user, label=f"Prüfprotokoll {insp.number}")
     audit(db, "inspection.close", user=user, company_id=d.company_id, entity_type="inspection", entity_id=insp.id,
           details={"number": insp.number, "distribution": d.name})
+    from .defects import sync_inspection
+
+    db.flush()
+    sync_inspection(db, insp, d, acc, user)  # Mängelliste aus dem abgeschlossenen Stand
     db.commit()
     return inspection_full(db, insp, d, acc)
 

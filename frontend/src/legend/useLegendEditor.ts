@@ -3,8 +3,15 @@
 // Änderungen werden sofort lokal angezeigt und je Zeile gebündelt (Debounce) gespeichert. Pro Zeile ist
 // immer nur ein Request unterwegs; Eingaben währenddessen werden danach nachgereicht. Konflikte (jemand
 // anderes hat die Zeile zwischenzeitlich geändert) werden erkannt und mit dem Serverstand aufgelöst.
-import { useCallback, useEffect, useRef, useState } from "react";
+//
+// Offline: Feldänderungen (Zeilen und Kopf) wandern in die Offline-Warteschlange (offline/outbox.ts) und werden
+// nachgesendet, sobald wieder Verbindung besteht. Neue Zeilen, Löschen, Sortieren und Reihen brauchen Netz.
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, ApiError, errorMessage } from "../api";
+import {
+  enqueueLegendCircuit, enqueueLegendHeader, flushOutbox, isOfflineError, latestLegendVersion,
+  legendPendingCount, pendingLegend, subscribe as subscribeOutbox,
+} from "../offline/outbox";
 import { Circuit, CircuitField, LegendData, LegendHeader, Rail, newId, nextBmk } from "./types";
 
 export const NO_RAIL = "__ohne_reihe";
@@ -36,8 +43,17 @@ export function containerOf(state: EditorState, id: string): string | undefined 
   return Object.keys(state.containers).find((k) => state.containers[k].includes(id));
 }
 
+/** Stand vom Server plus offline gespeicherte, noch nicht übertragene Änderungen. */
+function withPending(distributionId: string, data: LegendData): EditorState {
+  const s = buildState(data);
+  const p = pendingLegend(distributionId);
+  const circuits = { ...s.circuits };
+  for (const [id, v] of Object.entries(p.circuits)) if (circuits[id]) circuits[id] = { ...circuits[id], ...v } as Circuit;
+  return { ...s, circuits, header: { ...s.header, ...p.header } };
+}
+
 export function useLegendEditor(distributionId: string, initial: LegendData) {
-  const [state, setStateRaw] = useState<EditorState>(() => buildState(initial));
+  const [state, setStateRaw] = useState<EditorState>(() => withPending(distributionId, initial));
   const stateRef = useRef(state);
   const setState = useCallback((fn: (s: EditorState) => EditorState) => {
     setStateRaw((prev) => {
@@ -91,7 +107,7 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
     const data = await api<LegendData>(`/api/distributions/${distributionId}/legend`);
     versions.current = Object.fromEntries(data.circuits.map((c) => [c.id, c.version]));
     pending.current = {};
-    setState(() => buildState(data));
+    setState(() => withPending(distributionId, data));
   }, [distributionId, setState]);
 
   /** Nichts ungespeichert, nichts unterwegs? */
@@ -121,7 +137,7 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
       return null; // offline o. Ä.: beim nächsten Mal erneut
     }
     if (!isIdle()) return null;
-    const next = buildState(data);
+    const next = withPending(distributionId, data);
     if (signature(next) !== signature(stateRef.current)) {
       versions.current = Object.fromEntries(data.circuits.map((c) => [c.id, c.version]));
       setState(() => next);
@@ -143,11 +159,23 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
       const changes = pending.current[id];
       if (!changes) return;
       delete pending.current[id];
+      const base = Math.max(versions.current[id] ?? 0, latestLegendVersion(id) ?? 0);
+      const label = () => {
+        const c = stateRef.current.circuits[id];
+        return c ? [c.bmk, c.description].filter(Boolean).join(" ") : "";
+      };
+      // Warten schon offline gespeicherte Änderungen dieser Legende, hinten anstellen (Reihenfolge bleibt erhalten)
+      if (legendPendingCount(distributionId) > 0) {
+        enqueueLegendCircuit(distributionId, id, label(), changes, base);
+        void flushOutbox();
+        refreshBusy();
+        return;
+      }
       const p = (async () => {
         try {
           const res = await api<Circuit>(`/api/circuits/${id}`, {
             method: "PATCH",
-            body: { ...changes, base_version: versions.current[id] },
+            body: { ...changes, base_version: base },
           });
           versions.current[id] = res.version;
           setState((s) => (s.circuits[id] ? { ...s, circuits: { ...s.circuits, [id]: { ...s.circuits[id], version: res.version } } } : s));
@@ -168,8 +196,13 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
             delete pending.current[id];
             setStatus((s) => ({ ...s, notice: "Eine Zeile wurde zwischenzeitlich gelöscht." }));
             setState((s) => removeLocal(s, id));
+          } else if (isOfflineError(e)) {
+            // keine Verbindung: auf dem Gerät speichern und später nachsenden
+            enqueueLegendCircuit(distributionId, id, label(), { ...changes, ...pending.current[id] }, base);
+            delete pending.current[id];
+            setStatus((s) => ({ ...s, error: null }));
           } else {
-            // Netzwerk-/Serverfehler: Änderungen zurücklegen und später erneut versuchen
+            // Serverfehler: Änderungen zurücklegen und später erneut versuchen
             pending.current[id] = { ...changes, ...pending.current[id] };
             setStatus((s) => ({ ...s, error: `Speichern fehlgeschlagen: ${errorMessage(e)} – neuer Versuch folgt.` }));
             timers.current[id] = setTimeout(() => void flush(id), 5000);
@@ -183,7 +216,7 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
       refreshBusy();
       if (pending.current[id] && !timers.current[id]) await flush(id);
     },
-    [refreshBusy, setState],
+    [distributionId, refreshBusy, setState],
   );
 
   const flushAll = useCallback(async () => {
@@ -357,8 +390,33 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
     const body = headerPending.current;
     if (!Object.keys(body).length) return;
     headerPending.current = {};
-    await run(() => api(`/api/distributions/${distributionId}/legend-header`, { method: "PATCH", body }));
-  }, [distributionId, run]);
+    if (legendPendingCount(distributionId) > 0) {
+      enqueueLegendHeader(distributionId, body as Record<string, string>);
+      void flushOutbox();
+      refreshBusy();
+      return;
+    }
+    ops.current++;
+    try {
+      await api(`/api/distributions/${distributionId}/legend-header`, { method: "PATCH", body });
+      setStatus((s) => ({ ...s, error: null }));
+    } catch (e) {
+      if (isOfflineError(e)) enqueueLegendHeader(distributionId, body as Record<string, string>);
+      else setStatus((s) => ({ ...s, error: errorMessage(e) }));
+    } finally {
+      ops.current--;
+      refreshBusy();
+    }
+  }, [distributionId, refreshBusy]);
+
+  // ------------------------------------------------------------ Offline-Warteschlange
+  const queued = useSyncExternalStore(subscribeOutbox, () => legendPendingCount(distributionId));
+  const queuedBefore = useRef(queued);
+  useEffect(() => {
+    // alles nachgesendet: neue Zeilenversionen und evtl. Änderungen anderer übernehmen
+    if (queuedBefore.current > 0 && queued === 0) void sync();
+    queuedBefore.current = queued;
+  }, [queued, sync]);
 
   const updateHeader = useCallback(
     (field: keyof LegendHeader, value: string) => {
@@ -401,6 +459,7 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
   return {
     state,
     status,
+    queued,
     clearNotice,
     updateField,
     flush,

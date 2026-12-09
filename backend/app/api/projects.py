@@ -106,8 +106,8 @@ def project_out(p: Project, role: str | None = None, dist_count: int | None = No
     return out
 
 
-def distribution_out(d: Distribution) -> dict:
-    return {
+def distribution_out(d: Distribution, extra: dict | None = None) -> dict:
+    return {**(extra or {}),
         "id": str(d.id),
         "project_id": str(d.project_id),
         "name": d.name,
@@ -185,11 +185,28 @@ def create_project(
 
 
 @router.get("/projects/{project_id}")
-def get_project(acc: ProjectAccess = Depends(project_access)) -> dict:
+def get_project(acc: ProjectAccess = Depends(project_access), db: Session = Depends(get_db)) -> dict:
     out = project_out(acc.project, acc.role, len(acc.project.distributions))
     out["permissions"] = sorted(p.value for p in acc.perms)
-    out["distributions"] = [distribution_out(d) for d in acc.project.distributions]
+    stats = distribution_stats(db, [d.id for d in acc.project.distributions])
+    out["distributions"] = [distribution_out(d, stats.get(d.id)) for d in acc.project.distributions]
     return out
+
+
+def distribution_stats(db: Session, ids: list) -> dict:
+    """Je Verteilung: nächster Prüftermin, offene Mängel, Anzahl Fotos."""
+    from ..models import Defect, Photo
+    from ..services.due import next_due_map
+
+    if not ids:
+        return {}
+    due = next_due_map(db, ids)
+    defects = dict(db.execute(select(Defect.distribution_id, func.count()).where(
+        Defect.distribution_id.in_(ids), Defect.status == "offen").group_by(Defect.distribution_id)).all())
+    photos = dict(db.execute(select(Photo.distribution_id, func.count()).where(Photo.distribution_id.in_(ids))
+                             .group_by(Photo.distribution_id)).all())
+    return {i: {"next_due": due.get(i, ("", ""))[0], "open_defects": defects.get(i, 0), "photos": photos.get(i, 0)}
+            for i in ids}
 
 
 @router.patch("/projects/{project_id}")
@@ -212,8 +229,10 @@ def delete_project(request: Request, acc: ProjectAccess = Depends(project_access
     acc.require(Perm.PROJECT_DELETE)
     audit(db, "project.deleted", user=acc.user, company_id=acc.project.company_id, entity_type="project",
           entity_id=acc.project.id, details={"name": acc.project.name}, ip=client_ip(request))
+    files = _photo_files(db, [d.id for d in acc.project.distributions])
     db.delete(acc.project)
     db.commit()
+    _remove_photo_files(files)
 
 
 # ---------------------------------------------------------------- Mitglieder
@@ -291,7 +310,8 @@ def create_distribution(
 @router.get("/distributions/{distribution_id}")
 def get_distribution(distribution_id: uuid.UUID, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     d, acc = load_distribution(db, user, distribution_id)
-    return {**distribution_out(d), "project_name": acc.project.name, "permissions": sorted(p.value for p in acc.perms)}
+    return {**distribution_out(d, distribution_stats(db, [d.id]).get(d.id)), "project_name": acc.project.name,
+            "permissions": sorted(p.value for p in acc.perms)}
 
 
 @router.patch("/distributions/{distribution_id}")
@@ -321,5 +341,22 @@ def delete_distribution(
     acc.require(Perm.DISTRIBUTION_EDIT)
     audit(db, "distribution.deleted", user=user, company_id=d.company_id, entity_type="distribution",
           entity_id=d.id, details={"name": d.name}, ip=client_ip(request))
+    files = _photo_files(db, [d.id])
     db.delete(d)
     db.commit()
+    _remove_photo_files(files)
+
+
+def _photo_files(db: Session, dist_ids: list) -> list:
+    from ..models import Photo
+
+    if not dist_ids:
+        return []
+    return list(db.execute(select(Photo.company_id, Photo.stored_name).where(Photo.distribution_id.in_(dist_ids))))
+
+
+def _remove_photo_files(files: list) -> None:
+    from ..services.photos import delete_photo_files
+
+    for company_id, name in files:
+        delete_photo_files(company_id, name)

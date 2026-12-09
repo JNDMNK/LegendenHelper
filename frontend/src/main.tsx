@@ -18,8 +18,8 @@ const queryClient = new QueryClient({
 });
 
 // Offline-Lesecache: nur die Daten, die man auf der Baustelle braucht (Projekte, UVs, Legende, Protokolle)
-const OFFLINE_KEYS = new Set(["me", "projects", "project", "distribution", "legend", "inspections", "inspection",
-  "protocol-definition", "devices"]);
+const OFFLINE_KEYS = new Set(["me", "dashboard", "defects", "photos", "projects", "project", "distribution", "legend",
+  "inspections", "inspection", "protocol-definition", "devices"]);
 const persister = createSyncStoragePersister({ storage: window.localStorage, key: "lh-cache-v1", throttleTime: 1500 });
 const persistOptions = {
   persister,

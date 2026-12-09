@@ -9,7 +9,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from .api import auth, backup, companies, customers, devices, export, imports, legend, projects, protocol
+from .api import (auth, backup, companies, customers, defects, devices, export, imports, legend, overview, photos,
+                  projects, protocol)
 from .config import get_settings
 from .core.middleware import BodySizeLimitMiddleware, CSRFMiddleware, SecurityHeadersMiddleware
 from .db import engine
@@ -27,6 +28,9 @@ async def lifespan(app: FastAPI):
         from .services.analysis import recover_stale
 
         recover_stale()
+        from .services.due import start_reminder_thread
+
+        start_reminder_thread()
     yield
 
 
@@ -54,6 +58,9 @@ app.include_router(export.router)
 app.include_router(backup.router)
 app.include_router(devices.router)
 app.include_router(customers.router)
+app.include_router(photos.router)
+app.include_router(defects.router)
+app.include_router(overview.router)
 
 
 @app.get("/api/health")

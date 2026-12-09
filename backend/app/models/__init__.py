@@ -410,3 +410,46 @@ class ImportApplication(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     import_file: Mapped[ImportFile] = relationship()
+
+
+class Photo(Base):
+    """Foto zu einer Verteilung, optional einem Stromkreis zugeordnet (z. B. Ansicht innen, Typenschild, Mangel)."""
+
+    __tablename__ = "photos"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    distribution_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("distributions.id", ondelete="CASCADE"), index=True)
+    circuit_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("circuits.id", ondelete="SET NULL"), index=True)
+    stored_name: Mapped[str] = mapped_column(String(100))  # <32 hex>.jpg im Foto-Verzeichnis der Firma
+    caption: Mapped[str] = mapped_column(String(300), default="")
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    in_report: Mapped[bool] = mapped_column(Boolean, default=True)  # im Prüfprotokoll-PDF anhängen
+    created_by_email: Mapped[str] = mapped_column(String(254), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class Defect(TimestampMixin, Base):
+    """Mangel: automatisch aus einem Prüfprotokoll (Grenzwert, Besichtigung „nicht i. O.“) oder manuell erfasst."""
+
+    __tablename__ = "defects"
+    __table_args__ = (UniqueConstraint("distribution_id", "source_key"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    distribution_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("distributions.id", ondelete="CASCADE"), index=True)
+    inspection_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("inspections.id", ondelete="CASCADE"),
+                                                           index=True)
+    # Herkunft: „<inspection>:m:<circuit>“, „<inspection>:c:<abschnitt>:<punkt>“, „<inspection>:h:maengel“,
+    # „manual:<uuid>“ – stabil, damit der Status beim erneuten Abgleich erhalten bleibt
+    source_key: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(20), default="manuell")  # grenzwert | besichtigung | freitext | manuell
+    location: Mapped[str] = mapped_column(String(300), default="")  # Stromkreis / Prüfpunkt
+    text: Mapped[str] = mapped_column(String(2000), default="")
+    status: Mapped[str] = mapped_column(String(20), default="offen")  # offen | behoben
+    note: Mapped[str] = mapped_column(String(1000), default="")
+    fixed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fixed_by_email: Mapped[str] = mapped_column(String(254), default="")
+    created_by_email: Mapped[str] = mapped_column(String(254), default="")

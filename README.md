@@ -22,6 +22,7 @@ Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Lege
 6c. [Messprotokoll](#messprotokoll)
 6d. [PDF-Export](#pdf-export)
 6e. [Offline-Erfassung](#offline-erfassung)
+6f. [Fotos, Mängel, Prüffristen, QR-Aufkleber](#fotos-mängel-prüffristen-qr-aufkleber)
 7. [Rollen und Berechtigungen](#rollen-und-berechtigungen)
 8. [Sicherheit](#sicherheit)
 9. [Build-Pipeline (GitHub Actions)](#build-pipeline-github-actions)
@@ -478,11 +479,37 @@ Für Keller, Technikräume und Baustellen ohne Netz:
   eingetragen, bleibt der Wert auf dem Server erhalten. Die App meldet das als Hinweis. Felder, die nur auf dem
   Gerät geändert wurden, werden immer übernommen.
 - Die Grenzwertprüfung (grün/rot) erscheint für offline erfasste Werte erst nach der Übertragung.
-- **Nur online:** Legende bearbeiten, Plan-Import, PDF-Export, Unterschreiben und Abschließen eines Protokolls.
-  Abschließen ist erst möglich, wenn die Warteschlange leer ist.
+- **Legende:** Feldänderungen an vorhandenen Zeilen und am Legendenkopf landen ebenfalls in der Warteschlange
+  (Anzeige „Offline gespeichert · N Zeilen warten“). Hat jemand anderes dieselbe Zeile inzwischen geändert, gilt der
+  Serverstand und die App meldet das.
+- **Nur online:** Zeilen anlegen, löschen, sortieren, Reihen ändern, Plan-Import, Fotos, PDF-Export, Unterschreiben
+  und Abschließen eines Protokolls. Abschließen ist erst möglich, wenn die Warteschlange leer ist.
 - Die Warteschlange gehört der angemeldeten Person. Beim Abmelden mit wartenden Änderungen fragt die App nach.
   Die Änderungen bleiben auf dem Gerät und werden nach der nächsten Anmeldung derselben Person gesendet.
   Meldet sich eine andere Person an, verwirft die App die zwischengespeicherten Daten der vorherigen Person.
+
+## Fotos, Mängel, Prüffristen, QR-Aufkleber
+
+- **Startseite:** Über der Projektliste stehen die offenen Aufgaben: Protokoll-Entwürfe, Verteilungen mit offenen
+  Mängeln und fällige oder überfällige Prüfungen.
+- **Fotos:** Auf der Seite einer Verteilung „📷 Foto aufnehmen“ (Kamera am Handy) oder „Aus Galerie“. Die Fotos werden
+  auf max. 2000 px verkleinert und ohne Metadaten (GPS) gespeichert, unter `UPLOAD_DIR/<Firma>/photos`. Ein Foto kann
+  beschriftet, einem Stromkreis zugeordnet und mit „Im Prüfprotokoll anhängen“ markiert werden; markierte Fotos
+  erscheinen im Protokoll-PDF als Anhang „Fotodokumentation“. Fotos sind im Firmen- und Projekt-Export enthalten.
+- **Mängelliste** (Kachel „Mängel“ einer Verteilung): Beim Abschließen eines Protokolls werden Grenzwertverletzungen,
+  „nicht in Ordnung“ beim Besichtigen/Erproben und der Freitext „Festgestellte Mängel“ übernommen. Weitere Mängel
+  können manuell erfasst werden. Jeder Mangel lässt sich auf „behoben“ setzen (mit Bemerkung). Die Liste gibt es als
+  PDF und per E-Mail an den Kunden, wahlweise nur mit den offenen Mängeln.
+- **Prüffristen:** Der nächste Prüftermin wird nur mit Monat und Jahr geführt. In neuen Protokollen wird er mit dem
+  Prüfintervall der Firma vorbelegt (Verwaltung → Firma → Prüffristen, Vorgabe 48 Monate). Maßgeblich ist der Termin
+  im zuletzt abgeschlossenen Protokoll; er steht bei der Verteilung und in der Projektübersicht. Optional verschickt
+  die App einmal im Monat eine E-Mail mit den fälligen Prüfungen (SMTP muss eingerichtet sein).
+- **QR-Aufkleber:** Auf einer Verteilung oder für alle Verteilungen eines Projekts. Formate: A4-Bogen mit 24 Etiketten
+  70 × 37 mm, A4-Bogen mit 8 Etiketten 105 × 74 mm, Etikettendrucker 62 × 40 mm. Bei angebrochenen Bögen lassen sich
+  Felder überspringen. Der QR-Code führt auf `PUBLIC_BASE_URL/verteilungen/<id>`, darum muss `PUBLIC_BASE_URL`
+  stimmen. Zum Öffnen ist eine Anmeldung nötig.
+- **Alle Dokumente** (Projektseite → „Dokumente“): alle Legenden und Prüfprotokolle (das jeweils letzte, alle oder
+  keine) plus Mängellisten als ZIP mit einem Ordner je Verteilung oder als ein zusammenhängendes PDF.
 
 ## Rollen und Berechtigungen
 

@@ -1,5 +1,6 @@
 /**
- * Offline-Warteschlange („Outbox“) für Messwerte und Kopfdaten von Prüfprotokollen.
+ * Offline-Warteschlange („Outbox“) für Messwerte und Kopfdaten von Prüfprotokollen sowie Feldänderungen
+ * der Legende (Zeilen und Legendenkopf).
  *
  * Schlägt das Speichern mangels Verbindung fehl, landen die Änderungen hier (localStorage, je Nutzer)
  * und werden nachgesendet, sobald der Server wieder erreichbar ist. Änderungen am selben Stromkreis
@@ -28,7 +29,22 @@ export interface HeaderEntry extends Base {
   insp: string;
   header: Header;
 }
-export type Entry = MeasurementEntry | HeaderEntry;
+/** Legende: Feldänderungen einer Zeile (insp = Verteilungs-ID). */
+export interface LegendCircuitEntry extends Base {
+  kind: "lc";
+  insp: string;
+  circuit: string;
+  label: string;
+  values: Record<string, unknown>;
+  base: number | null;
+}
+/** Legende: Kopfdaten (insp = Verteilungs-ID). */
+export interface LegendHeaderEntry extends Base {
+  kind: "lh";
+  insp: string;
+  values: Record<string, string>;
+}
+export type Entry = MeasurementEntry | HeaderEntry | LegendCircuitEntry | LegendHeaderEntry;
 
 export interface Problem {
   insp: string;
@@ -95,7 +111,57 @@ export function isOfflineError(e: unknown) {
 }
 
 export function hasPending(insp: string) {
-  return snapshot.entries.some((e) => e.insp === insp);
+  return snapshot.entries.some((e) => (e.kind === "m" || e.kind === "h") && e.insp === insp);
+}
+
+// ---------------------------------------------------------------- Legende
+/** Zuletzt beim Nachsenden vergebene Zeilenversionen (für direkte Speicherungen danach). */
+const legendVersions: Record<string, number> = {};
+export const latestLegendVersion = (circuit: string): number | undefined => legendVersions[circuit];
+
+export function legendPendingCount(distribution: string) {
+  return snapshot.entries.filter((e) => (e.kind === "lc" || e.kind === "lh") && e.insp === distribution).length;
+}
+
+/** Wartende Legendenänderungen einer Verteilung: je Zeile die Felder, dazu Kopfdaten. */
+export function pendingLegend(distribution: string) {
+  const circuits: Record<string, Record<string, unknown>> = {};
+  let header: Record<string, string> = {};
+  for (const e of snapshot.entries) {
+    if (e.insp !== distribution) continue;
+    if (e.kind === "lc") circuits[e.circuit] = { ...circuits[e.circuit], ...e.values };
+    else if (e.kind === "lh") header = { ...header, ...e.values };
+  }
+  return { circuits, header };
+}
+
+export function enqueueLegendCircuit(distribution: string, circuit: string, label: string,
+  values: Record<string, unknown>, base: number | null) {
+  const s = load();
+  const same = [...s.entries].reverse().find((e) => e.kind === "lc" && e.insp === distribution && e.circuit === circuit) as
+    LegendCircuitEntry | undefined;
+  if (same) {
+    same.values = { ...same.values, ...values };
+    same.label = label || same.label;
+    same.rev += 1;
+    same.ts = Date.now();
+  } else {
+    s.entries.push({ kind: "lc", id: newId(), rev: 0, insp: distribution, circuit, label, values, base, ts: Date.now() });
+  }
+  save(s);
+}
+
+export function enqueueLegendHeader(distribution: string, values: Record<string, string>) {
+  const s = load();
+  const same = s.entries.find((e) => e.kind === "lh" && e.insp === distribution) as LegendHeaderEntry | undefined;
+  if (same) {
+    same.values = { ...same.values, ...values };
+    same.rev += 1;
+    same.ts = Date.now();
+  } else {
+    s.entries.push({ kind: "lh", id: newId(), rev: 0, insp: distribution, values, ts: Date.now() });
+  }
+  save(s);
 }
 
 export function pendingValues(insp: string): Record<string, Record<string, string>> {
@@ -162,6 +228,7 @@ export interface FlushResult {
   sent: number;
   offline: boolean;
   touched: string[]; // betroffene Protokolle (neu laden)
+  legends: string[]; // betroffene Verteilungen (Legende neu laden)
 }
 
 async function send(e: Entry): Promise<number | null> {
@@ -172,6 +239,19 @@ async function send(e: Entry): Promise<number | null> {
     });
     return r?.version ?? null;
   }
+  if (e.kind === "lc") {
+    const base = Math.max(e.base ?? 0, legendVersions[e.circuit] ?? 0) || null;
+    const r = await api<{ version: number }>(`/api/circuits/${e.circuit}`, {
+      method: "PATCH",
+      body: { ...e.values, base_version: base },
+    });
+    if (r?.version) legendVersions[e.circuit] = r.version;
+    return r?.version ?? null;
+  }
+  if (e.kind === "lh") {
+    await api(`/api/distributions/${e.insp}/legend-header`, { method: "PATCH", body: e.values });
+    return null;
+  }
   await api(`/api/inspections/${e.insp}`, { method: "PATCH", body: { header: e.header } });
   return null;
 }
@@ -180,7 +260,7 @@ async function send(e: Entry): Promise<number | null> {
 export function flushOutbox(): Promise<FlushResult> {
   if (flushing) return flushing;
   flushing = (async () => {
-    const res: FlushResult = { sent: 0, offline: false, touched: [] };
+    const res: FlushResult = { sent: 0, offline: false, touched: [], legends: [] };
     for (;;) {
       const first = load().entries[0];
       if (!first) break;
@@ -199,7 +279,8 @@ export function flushOutbox(): Promise<FlushResult> {
           res.offline = true; // abgemeldet: aufheben, bis die Person sich wieder anmeldet
           break;
         }
-        const label = e.kind === "m" ? e.label || "Messwerte" : "Kopfdaten";
+        const label = e.kind === "m" ? e.label || "Messwerte" : e.kind === "lc" ? `Legende ${e.label || "Zeile"}`
+          : e.kind === "lh" ? "Legendenkopf" : "Kopfdaten";
         const message = err instanceof ApiError && err.status === 409
           ? "wurde zwischenzeitlich von jemand anderem geändert – der Wert auf dem Server wurde beibehalten."
           : errorMessage(err);
@@ -212,18 +293,23 @@ export function flushOutbox(): Promise<FlushResult> {
       if (idx >= 0) {
         const x = cur.entries[idx];
         if (x.rev === e.rev) cur.entries.splice(idx, 1);
-        else if (x.kind === "m" && e.kind === "m") {
+        else if ((x.kind === "m" && e.kind === "m") || (x.kind === "lc" && e.kind === "lc")) {
           for (const [k, v] of Object.entries(e.values)) if (x.values[k] === v) delete x.values[k];
           if (!Object.keys(x.values).length) cur.entries.splice(idx, 1);
         }
       }
       // weitere Einträge desselben Stromkreises bauen auf dem eben gespeicherten Stand auf
-      if (version !== null && e.kind === "m") {
-        for (const x of cur.entries) if (x.kind === "m" && x.insp === e.insp && x.circuit === e.circuit) x.base = version;
+      if (version !== null && (e.kind === "m" || e.kind === "lc")) {
+        for (const x of cur.entries) {
+          if ((x.kind === "m" || x.kind === "lc") && x.kind === e.kind && x.insp === e.insp && x.circuit === e.circuit) {
+            x.base = version;
+          }
+        }
       }
       cur.problems.push(...problems);
       save(cur);
-      if (!res.touched.includes(e.insp)) res.touched.push(e.insp);
+      const list = e.kind === "lc" || e.kind === "lh" ? res.legends : res.touched;
+      if (!list.includes(e.insp)) list.push(e.insp);
     }
     return res;
   })().finally(() => {

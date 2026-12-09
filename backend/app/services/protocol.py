@@ -333,7 +333,11 @@ def clean_header(data: dict) -> dict:
     """Kopfdaten prüfen; unbekannte Felder werden ignoriert. Wirft ValueError."""
     out: dict = {}
     for k, v in data.items():
-        if k in HEADER_TEXT:
+        if k == "naechster_termin":
+            from .due import normalize_month
+
+            out[k] = normalize_month(v)  # nur Monat/Jahr: „JJJJ-MM“
+        elif k in HEADER_TEXT:
             out[k] = str(v or "").strip()[: HEADER_TEXT[k]]
         elif k in HEADER_BOOL:
             out[k] = bool(v)

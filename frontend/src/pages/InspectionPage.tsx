@@ -145,7 +145,9 @@ function HField({ ctl, k, label, readOnly, type = "text", wide, list }: {
   return (
     <label className={`field ${wide ? "lg-wide" : ""}`}>
       <span className="field-label">{label}</span>
-      <input type={type} list={list} disabled={readOnly} value={String(ctl.header[k] ?? "")}
+      <input type={type} list={list} disabled={readOnly}
+        value={type === "month" ? String(ctl.header[k] ?? "").slice(0, 7) : String(ctl.header[k] ?? "")}
+        placeholder={type === "month" ? "JJJJ-MM" : undefined}
         onChange={(e) => ctl.setHeader({ [k]: e.target.value })} />
     </label>
   );
@@ -432,7 +434,7 @@ function CloseTab({ ctl, insp, readOnly }: { ctl: InspectionCtl; insp: Inspectio
             <span className="field-label">Prüfplakette angebracht</span>
             <Choice ctl={ctl} k="plakette" readOnly={readOnly} options={[["ja", "ja"], ["nein", "nein"]]} />
           </div>
-          <HField ctl={ctl} k="naechster_termin" label="Nächster Prüftermin" type="date" readOnly={readOnly} />
+          <HField ctl={ctl} k="naechster_termin" label="Nächster Prüftermin (Monat/Jahr)" type="month" readOnly={readOnly} />
         </div>
         <h3 className="form-section">Erklärung der Prüfperson</h3>
         <Choice ctl={ctl} k="konform" readOnly={readOnly} options={[

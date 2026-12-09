@@ -694,3 +694,51 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .mail-form textarea { font-family: inherit; line-height: 1.45; }
 .mail-meta { margin-top: 0.75rem; overflow-wrap: anywhere; }
 .theme-btn { font-size: 1.25rem; color: #fff; margin-left: 0.25rem; }
+
+/* ---------------------------------------------------------------- Fotos, Mängel, Aufgaben, Aufkleber */
+.spacer { flex: 1; }
+.save-state.offline { color: var(--warn-text); font-weight: 600; }
+.tag-warn { background: var(--warn-bg); color: var(--warn-text); }
+.tag-danger { background: var(--danger); color: #fff; }
+.tag-ok { background: var(--ok-bg); color: var(--ok-text); }
+.photos .btn-row { margin-bottom: 0.75rem; }
+.photo-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.photo-grid li { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.photo-thumb { position: relative; padding: 0; border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: hidden; background: var(--subtle); aspect-ratio: 4 / 3; cursor: pointer; }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-flag { position: absolute; top: 4px; right: 4px; background: var(--primary); color: #fff; font-size: 0.65rem;
+  font-weight: 700; border-radius: 4px; padding: 0.05rem 0.3rem; }
+.photo-cap { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo-full { display: block; text-align: center; background: var(--subtle); border-radius: var(--radius); }
+.photo-full img { max-width: 100%; max-height: 60vh; display: block; margin: 0 auto; }
+.lg-rcd { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; padding: 0.15rem 0 0.2rem 40px; font-size: 0.85rem; }
+.lg-rcd label { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); }
+.lg-rcd input { width: 4.5rem !important; }
+.lg-rcd select { width: auto !important; min-width: 4.5rem; }
+.defect-list { list-style: none; padding: 0; margin: 1rem 0 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.defect { display: flex; gap: 0.75rem; align-items: flex-start; background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--warn-border); border-radius: var(--radius); padding: 0.7rem 0.9rem; }
+.defect-fixed { border-left-color: var(--ok-border); opacity: 0.8; }
+.defect-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.defect-text { white-space: pre-wrap; }
+.defect-fixed .defect-text { text-decoration: line-through; text-decoration-color: var(--muted); }
+.defect-actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
+.tasks { display: grid; gap: 1rem; margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.tasks .panel { margin-bottom: 0; }
+.task-box h2 { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; font-size: 1.05rem; }
+.task-count { background: var(--subtle); border-radius: 999px; padding: 0 0.55rem; font-size: 0.85rem; }
+.task-warn .task-count { background: var(--warn-bg); color: var(--warn-text); }
+.task-danger .task-count { background: var(--danger); color: #fff; }
+.task-list li + li { border-top: 1px solid var(--line); }
+.task-link { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.45rem 0;
+  color: inherit; text-decoration: none; }
+.task-link:hover strong { color: var(--primary); }
+@media (max-width: 600px) {
+  .lg-rcd { padding-left: 0.2rem; }
+  .defect { flex-direction: column; }
+  .defect-actions { width: 100%; }
+  .defect-actions .btn:first-child { flex: 1; }
+  .photo-grid { grid-template-columns: repeat(3, 1fr); }
+}

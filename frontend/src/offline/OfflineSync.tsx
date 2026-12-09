@@ -36,6 +36,7 @@ export function OfflineSync() {
         void qc.invalidateQueries({ queryKey: ["inspection", insp] });
       }
       if (r.touched.length) void qc.invalidateQueries({ queryKey: ["inspections"] });
+      for (const did of r.legends) void qc.invalidateQueries({ queryKey: ["legend-circuits", did] });
       if (r.sent) {
         setSentInfo(r.sent);
         window.setTimeout(() => setSentInfo(0), 6000);
@@ -76,8 +77,9 @@ export function OfflineSync() {
         <div className="offline-bar" role="status">
           {!online ? (
             <span>
-              <strong>Keine Verbindung.</strong> Messwerte und Protokoll-Kopfdaten werden auf diesem Gerät gespeichert und
-              übertragen, sobald wieder Netz da ist. Legende, Importe und Abschluss brauchen eine Verbindung.
+              <strong>Keine Verbindung.</strong> Messwerte, Protokoll-Kopfdaten und Änderungen an Legendenzeilen werden auf
+              diesem Gerät gespeichert und übertragen, sobald wieder Netz da ist. Neue Zeilen, Sortieren, Importe, Fotos und
+              der Protokollabschluss brauchen eine Verbindung.
             </span>
           ) : (
             <span>Verbindung da – offline erfasste Änderungen werden übertragen …</span>

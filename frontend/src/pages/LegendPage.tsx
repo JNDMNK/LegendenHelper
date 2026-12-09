@@ -33,7 +33,7 @@ export default function LegendPage() {
     queryFn: () => api<LegendData>(`/api/distributions/${id}/legend`),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
-    gcTime: 0,
+    // im Offline-Cache behalten, damit die Legende auch ohne Netz geöffnet werden kann (Abgleich beim Öffnen)
   });
   if (isLoading) return <p>Lade Legende …</p>;
   if (error || !data) return <div className="alert alert-error">{(error as Error)?.message ?? "Nicht gefunden"}</div>;
@@ -182,7 +182,7 @@ function LegendEditor({ data }: { data: LegendData }) {
           </p>
         </div>
         <div className="btn-row">
-          <SaveIndicator status={status} canEdit={canEdit} />
+          <SaveIndicator status={status} canEdit={canEdit} queued={ed.queued} />
           <button className="btn" onClick={() => setHistory({})}>
             Verlauf
           </button>
@@ -318,8 +318,19 @@ function LegendEditor({ data }: { data: LegendData }) {
   );
 }
 
-function SaveIndicator({ status, canEdit }: { status: ReturnType<typeof useLegendEditor>["status"]; canEdit: boolean }) {
+function SaveIndicator({ status, canEdit, queued }: {
+  status: ReturnType<typeof useLegendEditor>["status"];
+  canEdit: boolean;
+  queued: number;
+}) {
   if (!canEdit) return <span className="save-state">Nur Lesen</span>;
+  if (queued > 0) {
+    return (
+      <span className="save-state offline" aria-live="polite" title="Wird übertragen, sobald wieder Verbindung besteht">
+        Offline gespeichert · {queued} {queued === 1 ? "Zeile wartet" : "Zeilen warten"}
+      </span>
+    );
+  }
   if (status.busy) return <span className="save-state busy" aria-live="polite">Speichert …</span>;
   if (status.error) return <span className="save-state err" aria-live="polite">Nicht gespeichert</span>;
   return (

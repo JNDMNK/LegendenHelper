@@ -5,6 +5,8 @@ import {
   api,
   Distribution,
   errorMessage,
+  isOverdue,
+  monthYear,
   Member,
   Project,
   PROJECT_ROLE_OPTIONS,
@@ -17,6 +19,7 @@ import { ErrorBox, SelectField } from "../components/Form";
 import Modal, { ConfirmModal } from "../components/Modal";
 import ProjectFormModal from "../components/ProjectForm";
 import { LIVE } from "../live";
+import { LabelButton } from "../components/LabelButton";
 
 function MembersSection({ project }: { project: Project }) {
   const qc = useQueryClient();
@@ -183,6 +186,9 @@ export default function ProjectDetailPage() {
           <span className="muted small">Deine Rolle: {ROLE_LABELS[p.my_role]}</span>
         </div>
         <div className="btn-row">
+          {can("pdf.export") && p.distributions.length > 0 && (
+            <DocumentsButton projectId={p.id} />
+          )}
           {can("project.edit") && (
             <a className="btn" href={`/api/projects/${p.id}/export`} download
               title="Projekt mit allen Verteilungen, Legenden, Protokollen und Plandateien als ZIP sichern">
@@ -227,6 +233,9 @@ export default function ProjectDetailPage() {
         <div className="panel-head">
           <h2>Verteilungen</h2>
           <div className="btn-row">
+            {can("pdf.export") && p.distributions.length > 0 && (
+              <LabelButton projectId={p.id} label="QR-Aufkleber (alle)" />
+            )}
             {can("import.run") && (
               <Link className="btn" to={`/projekte/${p.id}/import`}>
                 Verteilerplan importieren
@@ -250,6 +259,12 @@ export default function ProjectDetailPage() {
               <div className="card-foot">
                 <span className="tag">{d.net_form}</span>
                 {d.feed && <span className="muted">Einspeisung: {d.feed}</span>}
+                {d.next_due && (
+                  <span className={isOverdue(d.next_due) ? "tag tag-danger" : "tag"} title="Nächste Prüfung">
+                    Prüfung {monthYear(d.next_due)}
+                  </span>
+                )}
+                {!!d.open_defects && <span className="tag tag-warn">{d.open_defects} Mängel</span>}
               </div>
             </Link>
           ))}
@@ -315,5 +330,49 @@ export default function ProjectDetailPage() {
         />
       )}
     </div>
+  );
+}
+
+/** Sammel-Export: alle Legenden und Protokolle des Projekts als ZIP oder ein PDF. */
+function DocumentsButton({ projectId }: { projectId: string }) {
+  const [open, setOpen] = useState(false);
+  const [format, setFormat] = useState("zip");
+  const [protocols, setProtocols] = useState("latest");
+  const [defects, setDefects] = useState(true);
+  const href = `/api/projects/${projectId}/documents?${new URLSearchParams({ format, protocols, defects: String(defects) })}`;
+  return (
+    <>
+      <button className="btn" onClick={() => setOpen(true)} title="Alle Legenden und Protokolle auf einmal herunterladen">
+        Dokumente
+      </button>
+      {open && (
+        <Modal title="Alle Dokumente herunterladen" onClose={() => setOpen(false)}
+          footer={
+            <>
+              <button className="btn btn-ghost" onClick={() => setOpen(false)}>Schließen</button>
+              <a className="btn btn-primary" href={href} {...(format === "pdf" ? { target: "_blank", rel: "noopener" } : { download: true })}>
+                {format === "zip" ? "ZIP herunterladen" : "PDF öffnen"}
+              </a>
+            </>
+          }>
+          <SelectField label="Format" value={format} onChange={(e) => setFormat(e.target.value)}
+            options={[
+              { value: "zip", label: "ZIP – je Verteilung ein Ordner mit einzelnen PDFs" },
+              { value: "pdf", label: "Ein PDF mit allen Dokumenten" },
+            ]} />
+          <SelectField label="Prüfprotokolle" value={protocols} onChange={(e) => setProtocols(e.target.value)}
+            options={[
+              { value: "latest", label: "Jeweils das zuletzt abgeschlossene" },
+              { value: "all", label: "Alle abgeschlossenen" },
+              { value: "none", label: "Keine (nur Legenden)" },
+            ]} />
+          <label className="checkbox">
+            <input type="checkbox" checked={defects} onChange={(e) => setDefects(e.target.checked)} />
+            Mängellisten beilegen (nur Verteilungen mit Mängeln)
+          </label>
+          <p className="muted small">Bei vielen Verteilungen kann die Erstellung einige Sekunden dauern.</p>
+        </Modal>
+      )}
+    </>
   );
 }

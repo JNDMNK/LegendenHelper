@@ -129,6 +129,9 @@ export interface Distribution {
   updated_at: string | null;
   project_name?: string;
   permissions?: string[];
+  next_due?: string;
+  open_defects?: number;
+  photos?: number;
 }
 
 export interface Project extends ProjectSummary {
@@ -214,4 +217,52 @@ export function formatDateTime(iso: string | null | undefined): string {
 
 export function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : "Unbekannter Fehler";
+}
+
+/** "2030-03" → "03/2030" (Prüftermine nur mit Monat und Jahr). */
+export function monthYear(v: string | null | undefined): string {
+  if (!v) return "";
+  const m = /^(\d{4})-(\d{2})/.exec(v);
+  return m ? `${m[2]}/${m[1]}` : v;
+}
+
+/** Liegt der Monat "YYYY-MM" vor dem aktuellen Monat? */
+export function isOverdue(v: string | null | undefined): boolean {
+  if (!v) return false;
+  const now = new Date();
+  const cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return v.slice(0, 7) < cur;
+}
+
+export interface Photo {
+  id: string;
+  distribution_id: string;
+  circuit_id: string | null;
+  circuit_label: string;
+  caption: string;
+  width: number;
+  height: number;
+  size: number;
+  in_report: boolean;
+  created_by: string;
+  created_at: string | null;
+  url: string;
+  thumb_url: string;
+}
+
+export interface Defect {
+  id: string;
+  distribution_id: string;
+  inspection_id: string | null;
+  inspection_number: string;
+  kind: string;
+  location: string;
+  text: string;
+  status: "offen" | "behoben";
+  note: string;
+  manual: boolean;
+  fixed_at: string | null;
+  fixed_by: string | null;
+  created_at: string | null;
+  created_by: string | null;
 }
