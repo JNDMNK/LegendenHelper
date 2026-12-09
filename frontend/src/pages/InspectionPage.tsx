@@ -71,7 +71,7 @@ export default function InspectionPage() {
             ) : ctl.state === "saving" ? "Speichert …" : ctl.state === "saved" ? "Gespeichert ✓" : ctl.state === "error" ? "Nicht gespeichert" : ""}
           </span>
           <PdfButton href={`/api/inspections/${insp.id}/protocol.pdf`} flush={ctl.flushAll}
-            label={closed ? "Protokoll als PDF" : "PDF-Vorschau (Entwurf)"} />
+            label={closed ? "Protokoll als PDF" : "PDF-Vorschau (Entwurf)"} shortLabel={closed ? "PDF" : "PDF-Vorschau"} />
           <MailButton endpoint={`/api/inspections/${insp.id}/protocol/mail`} flush={ctl.flushAll} />
         </div>
       </div>

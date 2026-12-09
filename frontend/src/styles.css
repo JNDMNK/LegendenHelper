@@ -219,7 +219,10 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 
 /* ---------- Handy: kompakter Kopf, Buttons in einer Zeile ---------- */
+.only-mobile { display: none; }
 @media (max-width: 600px) {
+  .hide-mobile { display: none; }
+  .only-mobile { display: inline; }
   .topbar-user { display: none; }
   .sidebar-user { display: flex; flex-direction: column; padding: 0.25rem 1.25rem 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
   .sidebar-user .user-meta { display: block; color: var(--muted); }
@@ -230,6 +233,7 @@ html { -webkit-tap-highlight-color: transparent; }
   .content .page-head > .btn-row { margin-left: 0; justify-content: flex-start; width: 100%; gap: 0.4rem; }
   .content .page-head > .btn-row .btn { min-height: 42px; padding: 0 0.8rem; font-size: 0.92rem; }
   .content .page-head > .btn-row .save-state { width: 100%; font-size: 0.85rem; }
+  .content .page-head > .btn-row .save-state:empty { display: none; }
   .copy-row input { font-size: 16px; }
 }
 

@@ -1,6 +1,8 @@
 /** Öffnet einen PDF-Export in neuem Tab; speichert vorher offene Änderungen. */
-export function PdfButton({ href, flush, label = "PDF", className = "btn" }: {
+export function PdfButton({ href, flush, label = "PDF", shortLabel, className = "btn" }: {
   href: string;
+  /** kürzere Beschriftung fürs Handy */
+  shortLabel?: string;
   flush?: () => Promise<unknown>;
   label?: string;
   className?: string;
@@ -20,7 +22,14 @@ export function PdfButton({ href, flush, label = "PDF", className = "btn" }: {
   return (
     <span className="btn-group">
       <a className={className} href={href} target="_blank" rel="noopener" onClick={(e) => void open(e)}>
-        {label}
+        {shortLabel ? (
+          <>
+            <span className="hide-mobile">{label}</span>
+            <span className="only-mobile">{shortLabel}</span>
+          </>
+        ) : (
+          label
+        )}
       </a>
       <a className={className} href={`${href}?download=true`} title="PDF herunterladen" aria-label="PDF herunterladen"
         onClick={(e) => {

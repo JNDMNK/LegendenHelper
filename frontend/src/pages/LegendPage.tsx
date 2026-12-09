@@ -186,7 +186,7 @@ function LegendEditor({ data }: { data: LegendData }) {
           <button className="btn" onClick={() => setHistory({})}>
             Verlauf
           </button>
-          <PdfButton href={`/api/distributions/${d.id}/legend.pdf`} flush={ed.flushAll} label="Legende als PDF" />
+          <PdfButton href={`/api/distributions/${d.id}/legend.pdf`} flush={ed.flushAll} label="Legende als PDF" shortLabel="PDF" />
           <MailButton endpoint={`/api/distributions/${d.id}/legend/mail`} flush={ed.flushAll} />
           {canEdit && (
             <button className="btn" onClick={() => void ed.addRail()}>

@@ -39,8 +39,9 @@ export function MailButton({ endpoint, flush, className = "btn" }: {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className={className} type="button" onClick={() => setOpen(true)} title="PDF per E-Mail versenden">
-        ✉ Per E-Mail
+      <button className={className} type="button" onClick={() => setOpen(true)} title="PDF per E-Mail versenden"
+        aria-label="Per E-Mail versenden">
+        ✉<span className="hide-mobile"> Per E-Mail</span>
       </button>
       {open && <MailDialog endpoint={endpoint} flush={flush} onClose={() => setOpen(false)} />}
     </>
