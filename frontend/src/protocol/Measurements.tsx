@@ -1,6 +1,6 @@
 import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { InspectionCtl } from "./useInspection";
-import { EvalResult, MEASURE_COLS, ProtoRow, protectionLabel, relevantCols } from "./types";
+import { colsForNet, EvalResult, GROUP_LABELS, MeasureCol, ProtoRow, protectionLabel, relevantCols } from "./types";
 
 function cls(ev?: EvalResult) {
   return ev ? `m-${ev.status}` : "";
@@ -49,26 +49,40 @@ function rowStatus(r: ProtoRow) {
 }
 
 // ---------------------------------------------------------------- Tabelle (PC/Tablet)
+/** Netzform aus den Kopfdaten des Protokolls, sonst aus der Verteilung */
+export function netzformOf(ctl: InspectionCtl): string {
+  return String(ctl.header.netzform || ctl.data?.distribution.net_form || "");
+}
+
+function groupsOf(cols: MeasureCol[]) {
+  const out: { group: string; span: number }[] = [];
+  for (const c of cols) {
+    const last = out[out.length - 1];
+    if (last && last.group === c.group) last.span += 1;
+    else out.push({ group: c.group, span: 1 });
+  }
+  return out;
+}
+
 export function MeasureTable({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: boolean }) {
   const rows = ctl.data!.rows;
+  const cols = colsForNet(netzformOf(ctl), rows);
   return (
     <div className="table-wrap mt-wrap">
       <table className="table mt">
         <thead>
           <tr className="mt-groups">
             <th colSpan={3} />
-            <th colSpan={2}>Riso (MΩ)</th>
-            <th>PE</th>
-            <th colSpan={2}>Schleife L-PE</th>
-            <th colSpan={2}>Netz L-N</th>
-            <th colSpan={5}>Fehlerstrom-Schutzeinrichtung</th>
+            {groupsOf(cols).map((g) => (
+              <th key={g.group} colSpan={g.group === "RCD" ? g.span + 1 : g.span}>{GROUP_LABELS[g.group] ?? g.group}</th>
+            ))}
             <th colSpan={3} />
           </tr>
           <tr>
             <th className="mt-sticky">BMK</th>
             <th className="mt-desc">Bezeichnung</th>
             <th>Schutz</th>
-            {MEASURE_COLS.map((c) => (
+            {cols.map((c) => (
               <th key={c.key} className="mt-num">
                 {c.short}
                 <span className="mt-unit">{c.unit}</span>
@@ -96,7 +110,7 @@ export function MeasureTable({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: 
                   {r.circuit.rcd_ref && <span className="muted small"> · {r.circuit.rcd_ref}</span>}
                 </td>
                 <td className="nowrap">{protectionLabel(r.circuit)}</td>
-                {MEASURE_COLS.map((c) => {
+                {cols.map((c) => {
                   const ev = r.evaluation[c.key];
                   const derived = r.derived[c.key];
                   return (
@@ -154,7 +168,13 @@ export function QuickEntry({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: bo
   const [idx, setIdx] = useState(() => Math.max(0, rows.findIndex((r) => rowStatus(r) === "empty")));
   const r = rows[Math.min(idx, rows.length - 1)];
   const first = useRef<HTMLInputElement>(null);
-  const cols = useMemo(() => (r ? relevantCols(r.circuit) : []), [r]);
+  const net = netzformOf(ctl);
+  const cols = useMemo(() => {
+    if (!r) return [];
+    const allowed = new Set(colsForNet(net, ctl.data!.rows).map((c) => c.key));
+    return relevantCols(r.circuit).filter((c) => allowed.has(c.key));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r, net]);
 
   useEffect(() => {
     first.current?.focus({ preventScroll: true });
@@ -197,7 +217,7 @@ export function QuickEntry({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: bo
             return (
               <label key={c.key} className="qe-field">
                 <span className="qe-label">
-                  {c.group} {c.short} <span className="muted">({c.unit})</span>
+                  {c.net ? `${c.group} (${c.net})` : c.group} {c.short} <span className="muted">({c.unit})</span>
                 </span>
                 <input
                   ref={i === 0 ? first : undefined}

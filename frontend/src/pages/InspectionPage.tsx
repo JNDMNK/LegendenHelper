@@ -13,8 +13,8 @@ import { InspectionCtl, useInspection } from "../protocol/useInspection";
 import { useAuth } from "../auth";
 
 const TABS = [
-  { key: "messen", label: "Messwerte" },
   { key: "kopf", label: "Kopfdaten" },
+  { key: "messen", label: "Messwerte" },
   { key: "pruefen", label: "Besichtigen & Erproben" },
   { key: "abschluss", label: "Ergebnis & Unterschrift" },
 ];
@@ -23,7 +23,7 @@ export default function InspectionPage() {
   const { id = "" } = useParams<{ id: string }>();
   const ctl = useInspection(id);
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") ?? "messen";
+  const tabParam = params.get("tab");
   const def = useQuery({ queryKey: ["protocol-definition"], queryFn: () => api<Definition>("/api/protocol/definition"),
     staleTime: Infinity });
 
@@ -34,6 +34,8 @@ export default function InspectionPage() {
   const canEdit = insp.permissions.includes("measurement.edit") && !closed;
   const d = insp.distribution;
   const sum = summarize(insp.rows);
+  // neues Protokoll: mit den Kopfdaten (Netzform!) beginnen, sonst direkt zu den Messwerten
+  const tab = tabParam ?? (sum.measured === 0 && !closed && ctl.queuedCount === 0 ? "kopf" : "messen");
 
   return (
     <div className="ip">

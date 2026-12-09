@@ -441,6 +441,13 @@ def _proto_table_head(s: Sheet, y0: float, y1: float, messen_y: float, uv: str):
                 continue
             if i == 9 and j == 0:
                 continue
+            if i in (6, 7):  # Ik-Spalten: vierzeilig, damit Messart und Netzform lesbar bleiben
+                if j == 0:
+                    lines = (["Schleife", "L-PE", "TN-Netz", "Ik (A)"] if i == 6 else ["Netz", "L-N", "TT-Netz", "Ik (A)"])
+                    top, step = y0 + r, (y1 - y0 - r) / 4
+                    for k, ln in enumerate(lines):
+                        s.text((a + b) / 2, top + step * (k + 0.72), ln, 5.0, bold=(k < 2), align="center", maxw=b - a - 0.4)
+                continue
             s.cell(a, b, y0 + (j + 1) * r, y0 + (j + 2) * r, t, 5.5, bold=(i == 15 and j == 0), align="center", pad=0.2)
     s.h(_PX0, _PX1, y1, 0.9)
     return r

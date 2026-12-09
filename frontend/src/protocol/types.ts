@@ -84,19 +84,46 @@ export interface Definition {
 }
 
 /** Spalten der Messwerttabelle (Reihenfolge wie im Protokoll). */
-export const MEASURE_COLS: { key: string; short: string; unit: string; group: string; rcdOnly?: boolean; lineOnly?: boolean }[] = [
+export interface MeasureCol {
+  key: string;
+  short: string;
+  unit: string;
+  group: string;
+  rcdOnly?: boolean;
+  lineOnly?: boolean;
+  /** Messung gehört zu dieser Netzform (TN: Schleife L-PE, TT: Netz L-N) */
+  net?: "TN" | "TT";
+}
+export const MEASURE_COLS: MeasureCol[] = [
   { key: "riso_wo", short: "ohne", unit: "MΩ", group: "Riso", lineOnly: true },
   { key: "riso_w", short: "mit", unit: "MΩ", group: "Riso", lineOnly: true },
   { key: "rpe", short: "RPE", unit: "Ω", group: "Schutzleiter", lineOnly: true },
-  { key: "zs", short: "Zs", unit: "Ω", group: "L-PE", lineOnly: true },
-  { key: "ik_lpe", short: "Ik", unit: "A", group: "L-PE", lineOnly: true },
-  { key: "zn", short: "Zi", unit: "Ω", group: "L-N", lineOnly: true },
-  { key: "ik_ln", short: "Ik", unit: "A", group: "L-N", lineOnly: true },
+  { key: "zs", short: "Zs", unit: "Ω", group: "L-PE", lineOnly: true, net: "TN" },
+  { key: "ik_lpe", short: "Ik", unit: "A", group: "L-PE", lineOnly: true, net: "TN" },
+  { key: "zn", short: "Zi", unit: "Ω", group: "L-N", lineOnly: true, net: "TT" },
+  { key: "ik_ln", short: "Ik", unit: "A", group: "L-N", lineOnly: true, net: "TT" },
   { key: "rcd_in", short: "IΔn", unit: "mA", group: "RCD", rcdOnly: true },
   { key: "rcd_imess", short: "Imess", unit: "mA", group: "RCD", rcdOnly: true },
   { key: "rcd_ta", short: "tA", unit: "ms", group: "RCD", rcdOnly: true },
   { key: "rcd_ul", short: "UL", unit: "V", group: "RCD", rcdOnly: true },
 ];
+
+/** Überschriften der Spaltengruppen in der Messwerttabelle */
+export const GROUP_LABELS: Record<string, string> = {
+  Riso: "Riso (MΩ)", Schutzleiter: "PE", "L-PE": "Schleife L-PE · TN-Netz", "L-N": "Netz L-N · TT-Netz",
+  RCD: "Fehlerstrom-Schutzeinrichtung",
+};
+
+/**
+ * Spalten je nach Netzform: TN-Netze messen die Schleife L-PE, TT-Netze Netz L-N; bei IT oder ohne Angabe
+ * beides. Spalten mit bereits erfassten Werten bleiben immer sichtbar.
+ */
+export function colsForNet(netzform: string, rows: ProtoRow[]): MeasureCol[] {
+  const nf = (netzform || "").toUpperCase().replace("_", "-");
+  const hide: string | null = nf.startsWith("TN") ? "TT" : nf === "TT" ? "TN" : null;
+  if (!hide) return MEASURE_COLS;
+  return MEASURE_COLS.filter((c) => c.net !== hide || rows.some((r) => r.values[c.key]));
+}
 
 export const IO_LABEL: Record<string, string> = { io: "i. O.", nio: "n. i. O.", rechts: "rechts", links: "links" };
 
