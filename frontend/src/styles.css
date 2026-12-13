@@ -742,3 +742,34 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .defect-actions .btn:first-child { flex: 1; }
   .photo-grid { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---------------------------------------------------------------- Streifen, Vorlagen, Phasen, Verlauf, Sprache */
+.ok-text { color: var(--ok-text); }
+.warn-text { color: var(--warn-text); }
+.lg-menu-right { min-width: 260px; }
+.lg-phase-panel summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; gap: 0.75rem; align-items: center;
+  flex-wrap: wrap; }
+.lg-phase-panel[open] summary { margin-bottom: 0.75rem; }
+.phase-bars { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.75rem; }
+.phase-bar { display: grid; grid-template-columns: 2rem minmax(80px, 1fr) auto; gap: 0.6rem; align-items: center; }
+.phase-name { font-weight: 700; }
+.phase-track { height: 10px; background: var(--subtle); border-radius: 999px; overflow: hidden; }
+.phase-track span { display: block; height: 100%; background: var(--primary); border-radius: 999px; }
+.phase-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.3rem 0;
+  border-top: 1px solid var(--line); flex-wrap: wrap; }
+.phase-label { min-width: 0; flex: 1 1 200px; }
+.seg-sm .seg-btn { min-height: 34px; padding: 0 0.6rem; font-size: 0.85rem; }
+.mt-num { position: relative; }
+.mt-prev { display: block; font-size: 0.7rem; line-height: 1.1; color: var(--muted); text-align: right; padding-right: 2px; }
+.trend-worse { color: var(--warn-text) !important; font-weight: 700; }
+.mt-prev.trend-worse { background: var(--warn-bg); border-radius: 3px; }
+.qe-prev { display: block; }
+.prev-note { margin: 0.25rem 0 0.5rem; }
+.voice { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.voice-btn.on { background: var(--danger); color: #fff; border-color: var(--danger); animation: voice-pulse 1.2s infinite; }
+@keyframes voice-pulse { 50% { opacity: 0.7; } }
+.voice-msg { flex: 1 1 200px; }
+@media (max-width: 600px) {
+  .lg-menu-right { position: fixed; left: 0.75rem; right: 0.75rem; top: auto; bottom: 0.75rem; min-width: 0; }
+  .lg-menu-right button { padding: 0.9rem; }
+}

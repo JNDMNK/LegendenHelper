@@ -266,6 +266,8 @@ export function useLegendEditor(distributionId: string, initial: LegendData) {
         protocol_characteristic: "",
         notes: "",
         hidden: false,
+        phase: "",
+        modules: "",
         source_key: null,
         updated_at: null,
       };

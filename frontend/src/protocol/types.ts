@@ -34,6 +34,8 @@ export interface ProtoRow {
   version: number;
   updated_by: string;
   updated_at: string | null;
+  /** Messwerte desselben Stromkreises im letzten abgeschlossenen Protokoll */
+  previous?: Record<string, string>;
 }
 
 export interface Signature {
@@ -76,6 +78,7 @@ export interface Inspection extends InspectionBrief {
   u0: number;
   defaults?: Record<string, string>;
   permissions: string[];
+  previous?: { id: string; number: string; date: string } | null;
 }
 
 export interface Definition {

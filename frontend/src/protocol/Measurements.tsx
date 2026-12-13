@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage } from "../api";
 import Modal from "../components/Modal";
 import type { InspectionCtl } from "./useInspection";
+import { trendOf } from "./trend";
+import { VoiceButton } from "./VoiceInput";
 import {
   colsForNet, EvalResult, GROUP_LABELS, legendProtection, MeasureCol, ProtoCircuit, ProtoRow, protectionLabel,
   protocolProtection, relevantCols,
@@ -159,10 +161,25 @@ function groupsOf(cols: MeasureCol[]) {
   return out;
 }
 
+function PreviousNote({ ctl }: { ctl: InspectionCtl }) {
+  const p = ctl.data?.previous;
+  if (!p) return null;
+  return (
+    <p className="muted small prev-note">
+      Grau unter den Feldern: Werte aus Protokoll {p.number}
+      {p.date && ` (${new Date(p.date).toLocaleDateString("de-DE")})`}. <span className="trend-worse">Orange</span> =
+      deutlich verschlechtert (Riso unter die Hälfte, Zs/RPE/tA um mehr als 30 %).
+    </p>
+  );
+}
+
 export function MeasureTable({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: boolean }) {
   const rows = ctl.data!.rows;
   const cols = colsForNet(netzformOf(ctl), rows);
   return (
+    <>
+    {!readOnly && <VoiceButton ctl={ctl} rows={rows} />}
+    <PreviousNote ctl={ctl} />
     <div className="table-wrap mt-wrap">
       <table className="table mt">
         <thead>
@@ -208,6 +225,7 @@ export function MeasureTable({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: 
                 {cols.map((c) => {
                   const ev = r.evaluation[c.key];
                   const derived = r.derived[c.key];
+                  const tr = trendOf(c.key, ctl.valueOf(r, c.key), r.previous?.[c.key]);
                   return (
                     <td key={c.key} className={`mt-num ${rel.has(c.key) ? "" : "mt-na"}`}>
                       <input
@@ -225,6 +243,7 @@ export function MeasureTable({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: 
                           if (e.key === "ArrowUp") moveFocus(e, `input[data-col="${c.key}"]`, -1);
                         }}
                       />
+                      {tr && <span className={`mt-prev ${tr.worse ? "trend-worse" : ""}`} title={tr.text}>{tr.prev}</span>}
                     </td>
                   );
                 })}
@@ -254,6 +273,7 @@ export function MeasureTable({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: 
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -286,6 +306,11 @@ export function QuickEntry({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: bo
 
   return (
     <div className="qe">
+      {!readOnly && (
+        <VoiceButton ctl={ctl} rows={rows} current={r}
+          onSelect={(id) => setIdx(rows.findIndex((x) => x.circuit.id === id))} onNext={() => go(1)} />
+      )}
+      <PreviousNote ctl={ctl} />
       <div className="qe-chips" role="tablist" aria-label="Stromkreise">
         {rows.map((x, i) => (
           <button key={x.circuit.id} role="tab" aria-selected={i === idx}
@@ -309,6 +334,7 @@ export function QuickEntry({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: bo
           {cols.map((c, i) => {
             const ev = r.evaluation[c.key];
             const derived = r.derived[c.key];
+            const tr = trendOf(c.key, ctl.valueOf(r, c.key), r.previous?.[c.key]);
             return (
               <label key={c.key} className="qe-field">
                 <span className="qe-label">
@@ -330,6 +356,7 @@ export function QuickEntry({ ctl, readOnly }: { ctl: InspectionCtl; readOnly: bo
                   {ev?.limit || (derived ? `berechnet ${derived}` : "")}
                   {ev?.msg && ` ${ev.msg}`}
                 </span>
+                {tr && <span className={`qe-prev small ${tr.worse ? "trend-worse" : "muted"}`}>{tr.text}{tr.worse && " ⚠"}</span>}
               </label>
             );
           })}

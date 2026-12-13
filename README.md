@@ -23,6 +23,7 @@ Web-App zur Dokumentation von Elektro-Unterverteilungen: **Verteilerpläne, Lege
 6d. [PDF-Export](#pdf-export)
 6e. [Offline-Erfassung](#offline-erfassung)
 6f. [Fotos, Mängel, Prüffristen, QR-Aufkleber](#fotos-mängel-prüffristen-qr-aufkleber)
+6g. [Beschriftungsstreifen, Vorlagen, Phasen, Diktieren, Kalender](#beschriftungsstreifen-vorlagen-phasen-diktieren-kalender)
 7. [Rollen und Berechtigungen](#rollen-und-berechtigungen)
 8. [Sicherheit](#sicherheit)
 9. [Build-Pipeline (GitHub Actions)](#build-pipeline-github-actions)
@@ -510,6 +511,38 @@ Für Keller, Technikräume und Baustellen ohne Netz:
   stimmen. Zum Öffnen ist eine Anmeldung nötig.
 - **Alle Dokumente** (Projektseite → „Dokumente“): alle Legenden und Prüfprotokolle (das jeweils letzte, alle oder
   keine) plus Mängellisten als ZIP mit einem Ordner je Verteilung oder als ein zusammenhängendes PDF.
+
+## Beschriftungsstreifen, Vorlagen, Phasen, Diktieren, Kalender
+
+- **Beschriftungsstreifen** (Legende → „⋯ Mehr“ → „Beschriftungsstreifen drucken“): PDF im A4-Querformat mit einem
+  Streifen je Hutschiene. Jedes Gerät bekommt ein Feld mit BMK, Bezeichnung und optional dem Bemessungswert (z. B.
+  „B16“, „40A 30mA A“). Die Feldbreite ergibt sich aus der Breite in Teilungseinheiten (TE); ohne Angabe nimmt die App
+  einen Wert aus Gerätetyp und Polzahl (z. B. LS 1+N = 2 TE). Die Breite lässt sich in den Details eines Stromkreises
+  ändern. Teilung 18 mm oder 17,5 mm, Höhe 9–18 mm. Lange Schienen werden auf mehrere Streifen verteilt. In
+  Originalgröße drucken („Tatsächliche Größe“, nicht „An Seite anpassen“).
+- **Vorlagen:** „⋯ Mehr“ → „Als Vorlage speichern“ legt die Schienen und Stromkreise einer Legende als Vorlage der
+  Firma ab. Mit „Aus Vorlage / anderer Verteilung übernehmen“ werden die Zeilen einer Vorlage oder einer anderen
+  Verteilung an die Legende angehängt; vorhandene Zeilen bleiben. Vorlagen sind im Firmen-Export enthalten.
+- **Phasenverteilung** (Legende, unter den Schienen): Jedem Stromkreis lässt sich L1, L2, L3 oder Drehstrom zuordnen.
+  Die App summiert die Nennströme je Außenleiter und warnt bei mehr als 30 % Unterschied (ab 16 A). Das ist ein
+  Anhaltspunkt, keine Lastberechnung. FI-Schalter, Klemmen, Haupt- und Lasttrennschalter sowie Überspannungsschutz
+  zählen nicht mit.
+- **Messwert-Verlauf:** Im Messprotokoll steht unter jedem Feld klein der Wert aus dem letzten abgeschlossenen
+  Protokoll derselben Verteilung. Orange markiert eine deutliche Verschlechterung: Riso unter die Hälfte, Zs, Zn, RPE,
+  tA oder UL um mehr als 30 %.
+- **Diktieren** (Messprotokoll → „🎤 Diktieren“), z. B. „F3 Zs 0,42 Riso größer 999 in Ordnung“ oder „Zs 0,8 weiter“.
+  Erkannt werden BMK, Feldnamen, Zahlen (auch als Wort), „größer“/„über“ als „>“, „in Ordnung“ / „nicht in Ordnung“
+  und „weiter“ (nächster Stromkreis). Ohne BMK gilt der gerade gewählte Stromkreis. Die Spracherkennung macht der
+  Browser: Chrome und Edge schicken die Aufnahme an Google bzw. Microsoft, Safari an Apple. Dafür ist eine
+  Internetverbindung nötig; offline ist Diktieren nicht möglich, die Eingabe von Hand schon. Firefox unterstützt es
+  nicht.
+- **Prüftermine als Kalender-Abo** (Mein Konto → „Prüftermine im Kalender“): Die App erzeugt einen persönlichen Link
+  (`PUBLIC_BASE_URL/api/calendar/<token>.ics`), den Google Kalender, Outlook oder das iPhone abonnieren. Jeder fällige
+  Prüftermin der für diese Person sichtbaren Projekte erscheint als ganztägiger Eintrag am Monatsersten. Der Link
+  funktioniert ohne Anmeldung; wer ihn kennt, sieht die Termine. Darum kann er jederzeit neu erzeugt oder beendet
+  werden. Der Kalender muss die Adresse aus dem Internet erreichen können, `PUBLIC_BASE_URL` muss also stimmen und
+  der Pfad `/api/calendar/` über den Proxy erreichbar sein. Kalender aktualisieren Abos in eigenem Takt (Google:
+  mehrere Stunden).
 
 ## Rollen und Berechtigungen
 

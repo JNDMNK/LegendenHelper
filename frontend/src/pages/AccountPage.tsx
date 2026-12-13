@@ -1,8 +1,9 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { api, ApiError, ROLE_LABELS } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBox, Field, SuccessBox } from "../components/Form";
 import { ThemeSelect } from "../components/ThemeToggle";
+import CopyLink from "../components/CopyLink";
 
 function PasswordSection() {
   const [current, setCurrent] = useState("");
@@ -137,8 +138,73 @@ export default function AccountPage() {
           Betriebssystems. Auch über ☾/☀ oben rechts umschaltbar.</p>
         <ThemeSelect />
       </section>
+      {user?.company_id && <CalendarSection />}
       <PasswordSection />
       <MfaSection />
     </div>
+  );
+}
+
+/** Kalender-Abo: persönlicher Link mit den fälligen Prüfterminen (ICS). */
+function CalendarSection() {
+  const [active, setActive] = useState<boolean | null>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<{ active: boolean }>("/api/account/calendar").then((r) => setActive(r.active), () => setActive(false));
+  }, []);
+  const run = async (method: "POST" | "DELETE") => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ active: boolean; url?: string }>("/api/account/calendar", { method });
+      setActive(r.active);
+      setUrl(r.url ?? null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Fehler");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const webcal = url?.replace(/^https?:/, "webcal:");
+  return (
+    <section className="panel">
+      <h2>Prüftermine im Kalender</h2>
+      <p className="muted small">
+        Fällige Wiederholungsprüfungen deiner Projekte als Kalender-Abo (Outlook, Google Kalender, iPhone). Jede
+        Verteilung erscheint als ganztägiger Termin am Ersten des Fälligkeitsmonats. Der Kalender aktualisiert sich
+        automatisch (je nach Kalender-App alle paar Stunden bis einmal täglich).
+      </p>
+      <ErrorBox error={error} />
+      {url ? (
+        <>
+          <CopyLink link={url} label="Dein persönlicher Abo-Link – nur jetzt sichtbar, bitte gleich übernehmen:" />
+          <div className="btn-row">
+            <a className="btn btn-primary" href={webcal}>Im Kalender abonnieren</a>
+          </div>
+          <p className="muted small">
+            Google Kalender: „Weitere Kalender → Per URL“ und den Link einfügen. Outlook: „Kalender hinzufügen → Aus dem
+            Internet abonnieren“. iPhone: „Im Kalender abonnieren“ antippen. Wer den Link kennt, sieht die Termine – nicht
+            weitergeben.
+          </p>
+        </>
+      ) : (
+        <p className="small">{active === null ? "Lade …" : active ? "Ein Abo-Link ist aktiv." : "Kein Abo-Link aktiv."}</p>
+      )}
+      <div className="btn-row">
+        <button className={url ? "btn" : "btn btn-primary"} disabled={busy || active === null} onClick={() => void run("POST")}>
+          {active ? "Neuen Link erzeugen" : "Abo-Link erzeugen"}
+        </button>
+        {active && (
+          <button className="btn btn-danger-outline" disabled={busy} onClick={() => void run("DELETE")}>
+            Abo beenden
+          </button>
+        )}
+      </div>
+      {active && !url && (
+        <p className="muted small">Ein neuer Link macht den bisherigen ungültig (z. B. wenn er versehentlich weitergegeben wurde).</p>
+      )}
+    </section>
   );
 }

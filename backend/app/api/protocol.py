@@ -130,6 +130,23 @@ def _signatures_out(sig: dict) -> dict:
     return {k: {kk: vv for kk, vv in v.items()} for k, v in (sig or {}).items()}
 
 
+def previous_values(db: Session, insp: Inspection) -> tuple[dict | None, dict]:
+    """Letztes abgeschlossenes Protokoll derselben Verteilung vor diesem: (Kurzinfo, {circuit_id: Messwerte})."""
+    q = select(Inspection).where(Inspection.distribution_id == insp.distribution_id, Inspection.id != insp.id,
+                                 Inspection.status == "abgeschlossen")
+    if insp.status == "abgeschlossen" and insp.closed_at:
+        q = q.where(Inspection.closed_at < insp.closed_at)
+    prev = db.scalar(q.order_by(Inspection.closed_at.desc().nulls_last()).limit(1))
+    if not prev:
+        return None, {}
+    vals = {str(m.circuit_id): {k: v for k, v in (m.values or {}).items() if k in proto.VALUE_FIELDS and v}
+            for m in prev.measurements if m.circuit_id}
+    info = {"id": str(prev.id), "number": prev.number,
+            "date": (prev.header or {}).get("beginn", "") or (prev.closed_at.date().isoformat() if prev.closed_at
+                                                              else "")}
+    return info, {k: v for k, v in vals.items() if v}
+
+
 def inspection_full(db: Session, insp: Inspection, d: Distribution, acc: ProjectAccess) -> dict:
     limits = _limits(db, d)
     u0 = _u0(insp, limits)
@@ -156,6 +173,10 @@ def inspection_full(db: Session, insp: Inspection, d: Distribution, acc: Project
                 rows.append({"circuit": brief, **measurement_out(m, c or _Snap(brief), limits, u0)})
     fails = sum(1 for r in rows if r["evaluation"]["_row"]["status"] == "fail")
     measured = sum(1 for r in rows if r["evaluation"]["_row"]["status"] != "empty")
+    prev_info, prev_vals = previous_values(db, insp)
+    for r in rows:
+        cid = r["circuit"].get("id")
+        r["previous"] = prev_vals.get(cid, {}) if cid else {}
     return {
         **inspection_brief(insp),
         "header": insp.header or {},
@@ -164,6 +185,7 @@ def inspection_full(db: Session, insp: Inspection, d: Distribution, acc: Project
                          "project_name": acc.project.name, "net_form": d.net_form.value,
                          "company_id": str(d.company_id)},
         "rows": rows,
+        "previous": prev_info,
         "summary": {"circuits": len(rows), "measured": measured, "fails": fails,
                     "problems": proto.header_problems(insp.header or {})},
         "limits": limits, "u0": u0,

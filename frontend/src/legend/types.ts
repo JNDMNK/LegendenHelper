@@ -26,6 +26,8 @@ export interface Circuit {
   protocol_characteristic: string;
   notes: string;
   hidden: boolean;
+  phase: string;
+  modules: string;
   source_key: string | null;
   updated_at: string | null;
 }
@@ -46,8 +48,18 @@ export interface LegendData {
   rails: Rail[];
   circuits: Circuit[];
   permissions: string[];
-  options: { device_types: string[]; poles: string[]; rcd_types: string[] };
+  options: { device_types: string[]; poles: string[]; rcd_types: string[]; phases?: string[] };
 }
+
+export const PHASES = ["", "L1", "L2", "L3", "L1-L3"];
+const POLE_MODULES: Record<string, number> = { "": 1, "1": 1, "1+N": 2, "2": 2, "3": 3, "3+N": 4, "4": 4 };
+
+/** Breite in Teilungseinheiten (Vorgabe aus der Polzahl, sonst eingetragener Wert). */
+export function modulesOf(c: Pick<Circuit, "modules" | "poles">): number {
+  const v = parseFloat((c.modules || "").replace(",", "."));
+  return v >= 0.5 && v <= 24 ? v : POLE_MODULES[c.poles || ""] ?? 1;
+}
+export const defaultModules = (poles: string) => POLE_MODULES[poles || ""] ?? 1;
 
 export interface HistoryEntry {
   id: number;

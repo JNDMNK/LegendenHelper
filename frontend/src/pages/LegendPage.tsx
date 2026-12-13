@@ -23,6 +23,7 @@ import { REFRESH_MS } from "../live";
 import { ConfirmModal } from "../components/Modal";
 import CircuitRow, { LegendDatalists, RowActions } from "../legend/CircuitRow";
 import HistoryModal from "../legend/HistoryModal";
+import { LegendToolsMenu, PhasePanel } from "../legend/LegendTools";
 import { Circuit, LegendData, LegendHeader } from "../legend/types";
 import { containerOf, EditorState, NO_RAIL, useLegendEditor } from "../legend/useLegendEditor";
 
@@ -92,6 +93,11 @@ function LegendEditor({ data }: { data: LegendData }) {
   }, [state.circuits]);
 
   const containerKeys = [...state.rails.map((r) => r.id), ...((state.containers[NO_RAIL]?.length ?? 0) > 0 ? [NO_RAIL] : [])];
+  const orderedCircuits = useMemo(
+    () => containerKeys.flatMap((k) => (state.containers[k] ?? []).map((id) => state.circuits[id]).filter(Boolean)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.containers, state.circuits, state.rails],
+  );
   const visibleRows = Object.values(state.circuits).filter((c) => !c.hidden).length;
   let rowIndex = 0;
 
@@ -193,6 +199,8 @@ function LegendEditor({ data }: { data: LegendData }) {
               + Reihe
             </button>
           )}
+          <LegendToolsMenu distributionId={d.id} canEdit={canEdit} hasRows={Object.keys(state.circuits).length > 0}
+            flush={ed.flushAll} onApplied={ed.reload} />
         </div>
       </div>
 
@@ -207,6 +215,9 @@ function LegendEditor({ data }: { data: LegendData }) {
       {status.error && <div className="alert alert-error">{status.error}</div>}
 
       <HeaderPanel header={state.header} canEdit={canEdit} onChange={ed.updateHeader} location={d.location} room={d.room} />
+
+      <PhasePanel circuits={orderedCircuits} canEdit={canEdit}
+        onSet={(id, phase) => ed.updateField(id, "phase", phase, true)} />
 
       <LegendDatalists fiOptions={fiOptions} />
 

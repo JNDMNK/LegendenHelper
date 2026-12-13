@@ -918,3 +918,147 @@ def _wrap_lines(s: Sheet, text: str, size: float, maxw: float) -> list[str]:
     if cur:
         out.append(cur)
     return out
+
+
+# ---------------------------------------------------------------- Beschriftungsstreifen
+POLE_MODULES = {"": 1, "1": 1, "1+N": 2, "2": 2, "3": 3, "3+N": 4, "4": 4}
+
+
+def default_modules(device_type: str, poles: str) -> float:
+    """Breite in Teilungseinheiten (TE), wenn nichts eingetragen ist: aus der Polzahl."""
+    return float(POLE_MODULES.get(poles or "", 1))
+
+
+def parse_modules(v: str | None) -> float | None:
+    try:
+        x = float(str(v or "").replace(",", ".").strip())
+    except ValueError:
+        return None
+    return x if 0.5 <= x <= 24 else None
+
+
+@dataclass
+class StripCell:
+    modules: float
+    bmk: str = ""
+    text: str = ""
+    rating: str = ""
+    blank: bool = False
+
+
+@dataclass
+class StripRail:
+    name: str
+    cells: list[StripCell]
+
+
+def render_strips(title: str, rails: list[StripRail], pitch: float = 18.0, height: float = 12.0,
+                  show_rating: bool = True) -> bytes:
+    """Beschriftungsstreifen je Reihe (A4 quer, 1:1). Zu lange Reihen werden an Gerätegrenzen umbrochen."""
+    pw, ph = 297.0, 210.0
+    ml, mt, usable = 10.0, 14.0, 277.0
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(pw * mm, ph * mm))
+    c.setTitle(f"Beschriftungsstreifen {title}")
+    font, bold = fonts("proto")
+    Y = lambda y: (ph - y) * mm  # noqa: E731
+
+    def fit(t: str, f: str, size: float, w: float, min_size: float = 3.6) -> tuple[str, float]:
+        while size > min_size and pdfmetrics.stringWidth(t, f, size) > w * mm:
+            size -= 0.2
+        while len(t) > 1 and pdfmetrics.stringWidth(t, f, size) > w * mm:
+            t = t[:-2] + "…"
+        return t, size
+
+    def wrap2(t: str, f: str, size: float, w: float) -> list[str]:
+        words, lines, cur = t.split(), [], ""
+        for wd in words:
+            nxt = f"{cur} {wd}".strip()
+            if pdfmetrics.stringWidth(nxt, f, size) <= w * mm or not cur:
+                cur = nxt
+            else:
+                lines.append(cur)
+                cur = wd
+        if cur:
+            lines.append(cur)
+        if len(lines) > 2:
+            lines = [lines[0], " ".join(lines[1:])]
+        return [fit(x, f, size, w)[0] for x in lines]
+
+    # Segmente bilden: Reihe -> Stücke, die auf die Seitenbreite passen
+    segments: list[tuple[str, list[StripCell]]] = []
+    for r in rails:
+        cur: list[StripCell] = []
+        part = 1
+        width = 0.0
+        for cell in r.cells:
+            w = cell.modules * pitch
+            if cur and width + w > usable:
+                segments.append((f"{r.name} (Teil {part})", cur))
+                part, cur, width = part + 1, [], 0.0
+            cur.append(cell)
+            width += w
+        if cur:
+            segments.append((f"{r.name} (Teil {part})" if part > 1 else r.name, cur))
+
+    seg_h = height + 7.0
+    y = mt
+    page_started = False
+
+    def header():
+        c.setFont(bold, 10)
+        c.drawString(ml * mm, Y(8), f"Beschriftungsstreifen – {title}")
+        c.setFont(font, 7)
+        c.drawRightString((pw - ml) * mm, Y(8), f"Teilung {pitch:g} mm · Höhe {height:g} mm · Druck in Originalgröße "
+                          "(„Tatsächliche Größe“, nicht „An Seite anpassen“)")
+
+    for name, cells in segments or [("(keine Geräte)", [])]:
+        if not page_started or y + seg_h > ph - 8:
+            if page_started:
+                c.showPage()
+            header()
+            page_started, y = True, mt
+        c.setFont(font, 6.5)
+        total = sum(x.modules for x in cells)
+        c.drawString(ml * mm, Y(y + 3), f"{name} · {total:g} TE · {total * pitch:g} mm".strip(" ·"))
+        top = y + 4.5
+        x = ml
+        c.setDash(2, 1.5)
+        c.setLineWidth(0.3)
+        c.rect(ml * mm, Y(top + height), total * pitch * mm, height * mm)
+        c.setDash()
+        for cell in cells:
+            w = cell.modules * pitch
+            c.setLineWidth(0.25)
+            if x > ml:
+                c.line(x * mm, Y(top), x * mm, Y(top + height))
+            if not cell.blank:
+                inner = w - 1.4
+                cx = (x + w / 2) * mm
+                big = min(7.5, height * 0.55)
+                t, sz = fit(cell.bmk, bold, big, inner)
+                c.setFont(bold, sz)
+                c.drawCentredString(cx, Y(top + 1.0 + sz * 0.352), t)
+                small = min(5.6, height * 0.4)
+                lines = wrap2(cell.text, font, small, inner) if cell.text else []
+                n_lines = len(lines)
+                rating_h = (small * 0.352 + 0.6) if (show_rating and cell.rating) else 0
+                avail = height - (1.0 + sz * 0.352 + 0.8) - rating_h - 0.6
+                if n_lines * small * 0.352 * 1.15 > avail and n_lines > 1:
+                    lines = [fit(" ".join(lines), font, small, inner)[0]]
+                c.setFont(font, small)
+                ly = top + 1.0 + sz * 0.352 + 0.8 + small * 0.352
+                for ln in lines:
+                    if ly > top + height - rating_h - 0.4:
+                        break
+                    c.drawCentredString(cx, Y(ly), ln)
+                    ly += small * 0.352 * 1.15
+                if rating_h:
+                    t, s2 = fit(cell.rating, font, small, inner)
+                    c.setFont(font, s2)
+                    c.drawCentredString(cx, Y(top + height - 0.9), t)
+            x += w
+        y += seg_h
+    c.showPage()
+    c.save()
+    return buf.getvalue()

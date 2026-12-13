@@ -22,8 +22,9 @@ router = APIRouter(prefix="/api", tags=["legende"])
 CIRCUIT_FIELDS = [
     "bmk", "rcd_ref", "description", "room", "device_type", "characteristic", "rated_current", "poles",
     "rcd_residual_ma", "rcd_type", "cable_type", "cable_cross_section", "cable_suggested", "notes", "hidden",
-    "protocol_rated_current", "protocol_characteristic",
+    "protocol_rated_current", "protocol_characteristic", "phase", "modules",
 ]
+PHASES = ["", "L1", "L2", "L3", "L1-L3"]
 
 
 # ---------------------------------------------------------------- Schemas
@@ -45,6 +46,24 @@ class CircuitFields(BaseModel):
     hidden: bool | None = None
     protocol_rated_current: str | None = Field(None, max_length=20)
     protocol_characteristic: str | None = Field(None, max_length=20)
+    phase: str | None = None
+    modules: str | None = Field(None, max_length=10)
+
+    @field_validator("phase")
+    @classmethod
+    def _phase(cls, v):
+        if v is not None and v not in PHASES:
+            raise ValueError("Ungültige Phase.")
+        return v
+
+    @field_validator("modules")
+    @classmethod
+    def _modules(cls, v):
+        from ..services.pdf import parse_modules
+
+        if v is not None and v.strip() and parse_modules(v) is None:
+            raise ValueError("Breite in TE zwischen 0,5 und 24.")
+        return v.strip() if v is not None else v
 
     @field_validator("device_type")
     @classmethod
@@ -211,7 +230,7 @@ def get_legend(distribution_id: uuid.UUID, user: User = Depends(current_user), d
         "rails": [rail_out(r) for r in _rails(db, d)],
         "circuits": [circuit_out(c) for c in _circuits(db, d)],
         "permissions": sorted(p.value for p in acc.perms),
-        "options": {"device_types": DEVICE_TYPES, "poles": POLES, "rcd_types": RCD_TYPES},
+        "options": {"device_types": DEVICE_TYPES, "poles": POLES, "rcd_types": RCD_TYPES, "phases": PHASES},
     }
 
 

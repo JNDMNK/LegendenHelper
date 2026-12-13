@@ -108,6 +108,8 @@ class User(TimestampMixin, Base):
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # persönlicher Kalender-Abo-Link (nur Hash gespeichert)
+    calendar_token_hash: Mapped[str | None] = mapped_column(String(128), unique=True, index=True)
 
     company: Mapped[Company | None] = relationship(back_populates="users")
 
@@ -273,6 +275,8 @@ class Circuit(TimestampMixin, Base):
     protocol_characteristic: Mapped[str] = mapped_column(String(20), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # nicht in der Legende ausgeben
+    phase: Mapped[str] = mapped_column(String(10), default="")  # L1, L2, L3, L1-L3 (Drehstrom)
+    modules: Mapped[str] = mapped_column(String(10), default="")  # Breite in TE (leer = aus Polzahl)
     # Import-Zuordnung (stabiler Schlüssel für Re-Import/Diff) und Rohdaten
     source_key: Mapped[str | None] = mapped_column(String(200), index=True)
     source_data: Mapped[dict] = mapped_column(JsonType, default=dict)
@@ -452,4 +456,19 @@ class Defect(TimestampMixin, Base):
     note: Mapped[str] = mapped_column(String(1000), default="")
     fixed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fixed_by_email: Mapped[str] = mapped_column(String(254), default="")
+    created_by_email: Mapped[str] = mapped_column(String(254), default="")
+
+
+class LegendTemplate(TimestampMixin, Base):
+    """Vorlage einer Legende (Reihen + Zeilen) zum Wiederverwenden in neuen Verteilungen."""
+
+    __tablename__ = "legend_templates"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(String(1000), default="")
+    data: Mapped[dict] = mapped_column(JsonType, default=dict)  # {"rails": [{name, circuits: [...]}]}
+    circuit_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_by_email: Mapped[str] = mapped_column(String(254), default="")

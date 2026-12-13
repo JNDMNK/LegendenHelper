@@ -1,7 +1,7 @@
 import { KeyboardEvent, memo, useEffect, useRef, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CABLE_TYPES, CHARACTERISTICS, CROSS_SECTIONS, CURRENTS, Circuit, CircuitField, isRcd } from "./types";
+import { CABLE_TYPES, CHARACTERISTICS, CROSS_SECTIONS, CURRENTS, Circuit, CircuitField, defaultModules, isRcd, PHASES } from "./types";
 
 export interface RowActions {
   update: (id: string, field: CircuitField, value: unknown, immediate?: boolean) => void;
@@ -234,6 +234,20 @@ function CircuitRow({
           )}
           <Cell label="Raum">
             <input value={c.room} onChange={set("room")} {...common} />
+          </Cell>
+          <Cell label="Phase">
+            <select value={c.phase} onChange={set("phase", true)} disabled={ro} data-col="phase">
+              {PHASES.map((p) => (
+                <option key={p} value={p}>
+                  {p === "L1-L3" ? "L1–L3 (Drehstrom)" : p || "–"}
+                </option>
+              ))}
+            </select>
+          </Cell>
+          <Cell label="Breite (TE)">
+            <input value={c.modules} onChange={set("modules")} inputMode="decimal" placeholder={String(defaultModules(c.poles))}
+              title="Breite auf der Hutschiene in Teilungseinheiten (für Beschriftungsstreifen). Leer = aus der Polzahl."
+              {...common} />
           </Cell>
           <Cell label="Notiz" className="lg-wide">
             <textarea value={c.notes} onChange={set("notes")} rows={2} readOnly={ro} onBlur={() => actions.blur(c.id)} />

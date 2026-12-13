@@ -42,6 +42,7 @@ from ..models import (
     ImportApplication,
     ImportFile,
     Inspection,
+    LegendTemplate,
     Measurement,
     MeasuringDevice,
     Photo,
@@ -69,6 +70,7 @@ _STORED_NAME = re.compile(r"^[0-9a-f]{32}(\.[a-z0-9][a-z0-9-]{0,11})?$")
 _TABLES: list[tuple[str, type, dict[str, str], list[str]]] = [
     ("measuring_devices", MeasuringDevice, {}, []),  # nur im Firmenexport
     ("customers", Customer, {}, []),  # nur im Firmenexport; Projekte behalten ihre Kundendaten als Kopie
+    ("legend_templates", LegendTemplate, {}, ["created_by_id"]),  # nur im Firmenexport
     ("projects", Project, {"customer_id": "customers"}, ["created_by_id"]),
     ("project_members", ProjectMember, {"project_id": "projects"}, ["user_id"]),
     ("distributions", Distribution, {"project_id": "projects"}, []),
@@ -153,9 +155,12 @@ def _collect(db: Session, project_ids: list[uuid.UUID], company_id: uuid.UUID | 
     devices = (list(db.scalars(select(MeasuringDevice).where(MeasuringDevice.company_id == company_id)))
                if company_id else [])
     customers = list(db.scalars(select(Customer).where(Customer.company_id == company_id))) if company_id else []
+    templates = (list(db.scalars(select(LegendTemplate).where(LegendTemplate.company_id == company_id)))
+                 if company_id else [])
     return {
         "measuring_devices": devices,
         "customers": customers,
+        "legend_templates": templates,
         "projects": projects,
         "project_members": q(ProjectMember, ProjectMember.project_id, project_ids),
         "distributions": dists,
@@ -415,7 +420,7 @@ def import_project_archive(db: Session, arc: Archive, company_id: uuid.UUID) -> 
     rep = ImportReport(company_id=company_id)
     users = _user_map(db, arc, company_id, create=False, rep=rep)
     # Messgeräte und Kunden gehören der Firma, nicht dem Projekt (Protokolle tragen Fabrikat/Typ als Text)
-    _insert_rows(db, arc, company_id, users, rep, skip=frozenset({"measuring_devices", "customers"}))
+    _insert_rows(db, arc, company_id, users, rep, skip=frozenset({"measuring_devices", "customers", "legend_templates"}))
     return rep
 
 
